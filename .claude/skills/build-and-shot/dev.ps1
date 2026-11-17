@@ -3,16 +3,19 @@
 #   dev.ps1 test  [cargo test args]    unit tests
 #   dev.ps1 build                      release build (refuses while the app is open)
 #   dev.ps1 shot  [png] [app switches] build a preview copy and save a screenshot
+#   dev.ps1 lint  [clippy args]        clippy warnings
+#   dev.ps1 fmt   [apply]              list files rustfmt would change; "apply" rewrites them
 param(
     [Parameter(Position = 0)]
-    [ValidateSet('check', 'test', 'build', 'shot')]
+    [ValidateSet('check', 'test', 'build', 'shot', 'lint', 'fmt')]
     [string]$Action = 'check',
     [Parameter(ValueFromRemainingArguments = $true)]
     [string[]]$Rest
 )
 
-$ErrorActionPreference = 'Stop'
-$app = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..\app')).Path
+# No $ErrorActionPreference = 'Stop' here: cargo prints progress on stderr, and Windows PowerShell
+# would turn those lines into fatal errors whenever the caller redirects output.
+$app = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..\app') -ErrorAction Stop).Path
 . (Join-Path $app 'toolchain-env.ps1')
 Set-Location $app
 
@@ -38,6 +41,13 @@ switch ($Action) {
             exit 3
         }
         & cargo build --release @Rest
+    }
+    'lint' {
+        & cargo clippy --bin rdrflow-terminal @Rest
+    }
+    'fmt' {
+        # Check-only unless asked: a first "apply" reformats every file that was never formatted.
+        if ($Rest -and $Rest[0] -eq 'apply') { & cargo fmt } else { & cargo fmt -- --check -l }
     }
     'shot' {
         $png = 'shots\now.png'

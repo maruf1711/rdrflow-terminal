@@ -18,6 +18,11 @@ script next to this file, from PowerShell:
 | `test [args]` | Unit tests (`cargo test --release --bin rdrflow-terminal`). Extra args go to cargo, e.g. a test name filter. Uses `target\preview` on its own when the app is open. |
 | `build` | The real release build. Exits with code 3 if the app is open: ask the owner to close it, don't kill the process. |
 | `shot [png] [switches]` | Builds a preview copy in `target\preview` and saves a screenshot (default `app\shots\now.png`). |
+| `lint [args]` | `cargo clippy` warnings. Extra args go to clippy. |
+| `fmt` / `fmt apply` | `fmt` lists the files rustfmt would change (exit code 1 if any); `fmt apply` rewrites them. Don't run `apply` across the whole codebase unasked: it buries real changes in formatting noise. |
+
+A Stop hook (`.claude/hooks/stop-check.sh`) runs `check` whenever Claude finishes a turn and sends
+the compiler errors back if it fails.
 
 Screenshot switches (passed through to the app; `--fresh` is always added):
 `--demo`, `--tradedemo`, `--symbol <s>`, `--tf <tf>`, `--dock <panel>`, `--chart <kind>`,

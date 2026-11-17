@@ -23,8 +23,13 @@ is the investigation of the original program whose indicators it rebuilds.
 
 ## Building and checking
 
-Use the `build-and-shot` skill. The Rust toolchain is vendored in `app/.toolchain`, so a bare
-`cargo` does not work, and the release exe is locked while the owner has the app open.
+Use the `build-and-shot` skill, not a bare `cargo`: the app is built with the toolchain vendored
+in `app/.toolchain` (a bare `cargo` picks up a different, machine-wide install), and the release
+exe is locked while the owner has the app open.
+
+Before changing an indicator, follow the `indicator-change` skill. After changing order or login
+code, run the `trade-path-reviewer` agent. For provider or crate documentation, use the
+`docs-researcher` agent.
 
 ## Gotchas
 

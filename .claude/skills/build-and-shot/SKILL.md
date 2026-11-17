@@ -5,8 +5,9 @@ description: Compile-check, test, build or screenshot the rdrflow terminal (app/
 
 # Build, test and screenshot rdrflow-terminal
 
-A bare `cargo` does not work here: the toolchain lives in `app/.toolchain`. Always go through the
-script next to this file, from PowerShell:
+Don't call `cargo` directly: the app is built with the toolchain in `app/.toolchain`, and a bare
+`cargo` picks up a different, machine-wide install. Always go through the script next to this
+file, from PowerShell:
 
 ```powershell
 & ".claude\skills\build-and-shot\dev.ps1" <action> [args]

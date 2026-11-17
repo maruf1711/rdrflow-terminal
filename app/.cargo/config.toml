@@ -1,0 +1,12 @@
+# The GNU Rust toolchain installed for this project lives in app/.toolchain; rustc uses the
+# MinGW dlltool (with its assembler beside it) from app/.toolchain/mingw to make Windows import
+# libraries, so no separate Visual Studio or MinGW install is needed.
+#
+# --remap-path-prefix keeps the name of the folder this is built in out of the program: without
+# it every panic location of every library carries the full path of the build folder. If the
+# project folder is moved or renamed, change the path in both lines.
+[target.x86_64-pc-windows-gnu]
+rustflags = [
+    "-C", "dlltool=C:/Users/user/Documents/Craft Anything/uniqunits/app/.toolchain/mingw/mingw64/bin/dlltool.exe",
+    '--remap-path-prefix=C:\Users\user\Documents\Craft Anything\uniqunits\app=rdrflow',
+]

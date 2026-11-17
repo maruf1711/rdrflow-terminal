@@ -1,0 +1,544 @@
+{
+  "version": 1,
+  "values": [
+    {
+      "name": "premindi up candle colour",
+      "group": "style",
+      "value": "#BBBBBB",
+      "source": "class com.uniqlab.chart.b.b.l method a(E)I (ldc -4473925)"
+    },
+    {
+      "name": "premindi down candle colour",
+      "group": "style",
+      "value": "#000000",
+      "source": "class com.uniqlab.chart.b.b.l method a(E)I (ldc -16777216)"
+    },
+    {
+      "name": "volume bar colour follows candle",
+      "group": "style",
+      "value": true,
+      "source": "class com.uniqlab.chart.b.b.s methods a/b"
+    },
+    {
+      "name": "pin bar marker offset",
+      "group": "pin bars",
+      "value": 0.15,
+      "unit": "x bar range",
+      "source": "class com.uniqlab.chart.b.b.j method a(List,Map,String)"
+    },
+    {
+      "name": "ATR main multiple",
+      "group": "atr bands",
+      "value": 1.0,
+      "unit": "x daily ATR",
+      "source": "IndicatorType ELEVATED_VOLATILITY_1_0_ATR; server fields atrRUp/atrRDn drawn by com.uniqlab.chart.a.b.b.a"
+    },
+    {
+      "name": "ATR outer multiple",
+      "group": "atr bands",
+      "value": 1.5,
+      "unit": "x daily ATR",
+      "source": "IndicatorType EXTREME_VOLATILITY_1_5_ATR; server fields atrRUpOuter/atrRDnOuter drawn by com.uniqlab.chart.a.b.b.a"
+    },
+    {
+      "name": "ATR grey zone",
+      "group": "atr bands",
+      "value": "filled from min to max of upper/lower line, also after they cross",
+      "source": "com.uniqlab.chart.a.b.b.a (ATR painter)"
+    },
+    {
+      "name": "ATR inner (atrRUpInner/atrRDnInner) drawn",
+      "group": "atr bands",
+      "value": false,
+      "source": "com.uniqlab.chart.b.b.a.a(List) + api.model.a$a getters b/c/d/e"
+    },
+    {
+      "name": "ATR fill colour",
+      "group": "atr style",
+      "value": "0x38D0D0D0",
+      "source": "ChartStyleSettings$a.f() light preset arg 20 colorAtrFillInner"
+    },
+    {
+      "name": "ATR inner line colour",
+      "group": "atr style",
+      "value": "0x802A2A2A",
+      "source": "ChartStyleSettings$a.f() light preset arg 21 colorAtrStrokeInner"
+    },
+    {
+      "name": "ATR inner line width",
+      "group": "atr style",
+      "value": 0.5,
+      "unit": "px",
+      "source": "ChartStyleSettings$a.f() light preset arg 22 thicknessAtrStrokeInner"
+    },
+    {
+      "name": "ATR outer top colour",
+      "group": "atr style",
+      "value": "0x99FF9193",
+      "source": "ChartStyleSettings$a.f() light preset arg 16 colorAtrOuterTop"
+    },
+    {
+      "name": "ATR outer top width",
+      "group": "atr style",
+      "value": 1.7,
+      "unit": "px",
+      "source": "ChartStyleSettings$a.f() light preset arg 17 thicknessAtrOuterTop"
+    },
+    {
+      "name": "ATR outer bottom colour",
+      "group": "atr style",
+      "value": "0xFF91FFAE",
+      "source": "ChartStyleSettings$a.f() light preset arg 18 colorAtrOuterBottom"
+    },
+    {
+      "name": "ATR outer bottom width",
+      "group": "atr style",
+      "value": 1.7,
+      "unit": "px",
+      "source": "ChartStyleSettings$a.f() light preset arg 19 thicknessAtrOuterBottom"
+    },
+    {
+      "name": "ATR outer width zoom floor",
+      "group": "atr style",
+      "value": 0.23529412,
+      "unit": "x setting",
+      "source": "com.uniqlab.chart.a.b.b.a (ATR painter) ldc 0.23529412f"
+    },
+    {
+      "name": "ATR inner width zoom floor",
+      "group": "atr style",
+      "value": 0.3,
+      "unit": "x setting",
+      "source": "com.uniqlab.chart.a.b.b.a (ATR painter) ldc 0.3f"
+    },
+    {
+      "name": "premindi style chart background",
+      "group": "style",
+      "value": "white 0xFFFFFFFF",
+      "source": "com.uniqlab.chart.a.y$a.a(FontFamily,I,I,Z) light ComposeChartStyle chartBackground ldc2_w 4294967295; used when colorChartBackground is null (com.uniqlab.chart.a.z.a(y,ChartStyleSettings))"
+    },
+    {
+      "name": "thicknessLevelVolumeMax default",
+      "group": "style",
+      "value": 2.5,
+      "source": "ChartStyleSettings default-args ctor mask bit 7"
+    },
+    {
+      "name": "thicknessIvlExtreme / thicknessIvlHigh default",
+      "group": "style",
+      "value": 0.7,
+      "source": "ChartStyleSettings default-args ctor mask bits 30, 31"
+    },
+    {
+      "name": "default line thickness",
+      "group": "style",
+      "value": 2.5,
+      "source": "ChartStyleSettings default constructor (ldc 2.5f)"
+    },
+    {
+      "name": "basis average length",
+      "group": "cfd vs futures",
+      "value": 50,
+      "unit": "bars",
+      "estimated": true
+    },
+    {
+      "name": "GEX unit",
+      "group": "options",
+      "value": "gamma x OI x 100 x S^2 x 1%",
+      "source": "standard dealer-GEX convention (linked GEX tools)"
+    },
+    {
+      "name": "risk-free rate",
+      "group": "options",
+      "value": 0.04,
+      "estimated": true
+    },
+    {
+      "name": "zero gamma search range",
+      "group": "options",
+      "value": 0.15,
+      "unit": "+/- of spot",
+      "estimated": true
+    },
+    {
+      "name": "indicator count",
+      "group": "indicators",
+      "value": 80,
+      "source": "rebuild library"
+    },
+    {
+      "name": "ATR outer min width",
+      "group": "atr style",
+      "value": 0.5,
+      "unit": "px",
+      "source": "com.uniqlab.chart.a.b.b.a ldc 0.5f"
+    },
+    {
+      "name": "ATR inner min width",
+      "group": "atr style",
+      "value": 0.2,
+      "unit": "px",
+      "source": "com.uniqlab.chart.a.b.b.a ldc 0.2f"
+    },
+    {
+      "name": "zoom: full width at visible bars",
+      "group": "atr style",
+      "value": 5,
+      "unit": "bars",
+      "source": "com.uniqlab.chart.a.r.a(Lr;DFFDDILObject;)F default ldc2_w 5"
+    },
+    {
+      "name": "zoom: thinnest at visible bars",
+      "group": "atr style",
+      "value": 250,
+      "unit": "bars",
+      "source": "com.uniqlab.chart.a.r.a(Lr;DFFDDILObject;)F default ldc2_w 250"
+    },
+    {
+      "name": "zoom curve",
+      "group": "atr style",
+      "value": "width = full + (full*floor - full) * clamp((bars-5)/(250-5), 0, 1)",
+      "source": "com.uniqlab.chart.a.r.a(DFFDD)F"
+    },
+    {
+      "name": "zoom measure is visible bar count",
+      "group": "atr style",
+      "value": true,
+      "estimated": true
+    },
+    {
+      "name": "launcher builds Java command line",
+      "group": "launcher",
+      "value": "-classpath uniqunits-app.jar com.uniqlab.desktop.MainKt",
+      "source": "FUN_140015ebc @ 0x140015ebc"
+    },
+    {
+      "name": "light theme page background",
+      "group": "style",
+      "value": "0xFFFCFCF8",
+      "source": "com.uniqlab.chart.a.y$a.a ldc2_w 4294769656 (pageBackground)"
+    },
+    {
+      "name": "window minimum width",
+      "group": "window",
+      "value": 768,
+      "unit": "px",
+      "source": "com.uniqlab.desktop.MainKt.<clinit> d = course.impl.b.a.a.f.f.d() (sipush 768)"
+    },
+    {
+      "name": "window minimum height",
+      "group": "window",
+      "value": 680,
+      "unit": "px",
+      "source": "com.uniqlab.desktop.MainKt.<clinit> e = f.f.e() (sipush 640) + bipush 40"
+    },
+    {
+      "name": "ATR band layer opacity default",
+      "group": "atr style",
+      "value": 1.0,
+      "source": "com.uniqlab.chart.a.k.<init>(FFFFI,Marker) fconst_1 for atrBand/pinBars/qubes/extremes; applied by painter via b.b(F) -> l.a(color, f)"
+    },
+    {
+      "name": "crisp line min width",
+      "group": "atr style",
+      "value": 1.0,
+      "unit": "px",
+      "source": "com.uniqlab.chart.a.b.b.a(ZF)F coerceAtLeast(width, fconst_1)"
+    },
+    {
+      "name": "crisp line min opacity",
+      "group": "atr style",
+      "value": 0.25,
+      "source": "com.uniqlab.chart.b.d.l.a(FFF)F coerceIn(wanted/drawn, 0.25, 1), called with ldc 0.25f by the ATR painter"
+    },
+    {
+      "name": "crisp-lines mode on",
+      "group": "atr style",
+      "value": true,
+      "estimated": true
+    },
+    {
+      "name": "trading day",
+      "group": "sessions",
+      "value": "18:00 New York to the bar starting 16:00; the 17:00 hour left out",
+      "source": "fitted on the original's saved server output (PREMINDI_RULES_FROM_DATA.md): dayInfos.from/to, hours[] never hold the 17:00 candle"
+    },
+    {
+      "name": "hourly ATR length",
+      "group": "atr bands",
+      "value": 69,
+      "unit": "hourly bars",
+      "source": "fitted on the original's saved server output (PREMINDI_RULES_FROM_DATA.md): mean error 0.3 tick on 1,966 hours; plain average of high - low"
+    },
+    {
+      "name": "daily range sessions",
+      "group": "atr bands",
+      "value": 5,
+      "unit": "sessions",
+      "source": "fitted on the original's saved server output (PREMINDI_RULES_FROM_DATA.md): atrRUpOuter - atrRUpInner = D; median error 0.6-1.4%"
+    },
+    {
+      "name": "daily range measure",
+      "group": "atr bands",
+      "value": "mean of (session high - session low), running session not counted",
+      "source": "fitted on the original's saved server output (PREMINDI_RULES_FROM_DATA.md)"
+    },
+    {
+      "name": "ATR range upper line",
+      "group": "atr bands",
+      "value": "running low since 18:00 New York + 1.0 x D",
+      "source": "fitted on the original's saved server output (PREMINDI_RULES_FROM_DATA.md): exact on 35,114 hours"
+    },
+    {
+      "name": "ATR range lower line",
+      "group": "atr bands",
+      "value": "running high since 18:00 New York - 1.0 x D",
+      "source": "fitted on the original's saved server output (PREMINDI_RULES_FROM_DATA.md): exact on 35,114 hours"
+    },
+    {
+      "name": "ATR inner multiple",
+      "group": "atr bands",
+      "value": 0.5,
+      "unit": "x D",
+      "source": "fitted on the original's saved server output (PREMINDI_RULES_FROM_DATA.md): atrRUpInner/atrRDnInner; never drawn by the original"
+    },
+    {
+      "name": "spread above average from",
+      "group": "spread",
+      "value": 1.0,
+      "unit": "body / hourly ATR",
+      "source": "fitted on the original's saved server output (PREMINDI_RULES_FROM_DATA.md): 97.4% of 34,701 hours (fitted 0.97)"
+    },
+    {
+      "name": "spread high from",
+      "group": "spread",
+      "value": 1.4,
+      "unit": "body / hourly ATR",
+      "source": "fitted on the original's saved server output (PREMINDI_RULES_FROM_DATA.md) (fitted 1.42)"
+    },
+    {
+      "name": "spread extreme from",
+      "group": "spread",
+      "value": 2.85,
+      "unit": "body / hourly ATR",
+      "source": "fitted on the original's saved server output (PREMINDI_RULES_FROM_DATA.md) (fitted 2.87)"
+    },
+    {
+      "name": "spread blue: range from, body under",
+      "group": "spread",
+      "value": [
+        3.0,
+        1.0
+      ],
+      "unit": "x hourly ATR",
+      "estimated": true,
+      "source": "fitted on the original's saved server output (PREMINDI_RULES_FROM_DATA.md): 50 right, 15 false, 23 missed"
+    },
+    {
+      "name": "volume mark window",
+      "group": "volume marks",
+      "value": 56,
+      "unit": "hourly bars",
+      "source": "fitted on the original's saved server output (PREMINDI_RULES_FROM_DATA.md): 678 right, 10 false, 52 missed"
+    },
+    {
+      "name": "volume mark share of the window's largest",
+      "group": "volume marks",
+      "value": 0.95,
+      "source": "fitted on the original's saved server output (PREMINDI_RULES_FROM_DATA.md)"
+    },
+    {
+      "name": "volume mark average length",
+      "group": "volume marks",
+      "value": 115,
+      "unit": "hourly bars",
+      "source": "fitted on the original's saved server output (PREMINDI_RULES_FROM_DATA.md): pink light / dark cut 99.2%"
+    },
+    {
+      "name": "volume mark high from",
+      "group": "volume marks",
+      "value": 3.0,
+      "unit": "x average",
+      "source": "fitted on the original's saved server output (PREMINDI_RULES_FROM_DATA.md)"
+    },
+    {
+      "name": "volume mark very high from",
+      "group": "volume marks",
+      "value": 5.5,
+      "unit": "x average",
+      "estimated": true,
+      "source": "fitted on the original's saved server output (PREMINDI_RULES_FROM_DATA.md): 83%"
+    },
+    {
+      "name": "volume mark extreme: record of",
+      "group": "volume marks",
+      "value": 1380,
+      "unit": "hourly bars",
+      "estimated": true,
+      "source": "not fittable on the saved charts (too short)"
+    },
+    {
+      "name": "pin bar long wick",
+      "group": "pin bars",
+      "value": 0.95,
+      "unit": "x hourly ATR",
+      "source": "fitted on the original's saved server output (PREMINDI_RULES_FROM_DATA.md): 94.3% of 34,701 hours"
+    },
+    {
+      "name": "pin bar short wick",
+      "group": "pin bars",
+      "value": 0.45,
+      "unit": "x hourly ATR",
+      "source": "fitted on the original's saved server output (PREMINDI_RULES_FROM_DATA.md)"
+    },
+    {
+      "name": "pin bar short wick in bodies",
+      "group": "pin bars",
+      "value": 2.0,
+      "unit": "x body",
+      "source": "fitted on the original's saved server output (PREMINDI_RULES_FROM_DATA.md)"
+    },
+    {
+      "name": "pin bar other wick of a double",
+      "group": "pin bars",
+      "value": 0.6,
+      "unit": "x hourly ATR",
+      "source": "fitted on the original's saved server output (PREMINDI_RULES_FROM_DATA.md)"
+    },
+    {
+      "name": "accumulation day average from",
+      "group": "accumulation",
+      "value": 3.45,
+      "unit": "sum of bodies / close range",
+      "source": "fitted on the original's saved server output (PREMINDI_RULES_FROM_DATA.md): 94% of 1,458 days"
+    },
+    {
+      "name": "accumulation day increased from",
+      "group": "accumulation",
+      "value": 4.7,
+      "unit": "sum of bodies / close range",
+      "source": "fitted on the original's saved server output (PREMINDI_RULES_FROM_DATA.md)"
+    },
+    {
+      "name": "liquidity level clear bars each side",
+      "group": "levels",
+      "value": 100,
+      "unit": "hourly bars",
+      "source": "fitted on the original's saved server output (PREMINDI_RULES_FROM_DATA.md): 85% of measurable levels"
+    },
+    {
+      "name": "liquidity level kept after a break",
+      "group": "levels",
+      "value": 14,
+      "unit": "days",
+      "source": "fitted on the original's saved server output (PREMINDI_RULES_FROM_DATA.md): 257 of 442"
+    },
+    {
+      "name": "volume level price",
+      "group": "levels",
+      "value": "close of the marked hour",
+      "source": "fitted on the original's saved server output (PREMINDI_RULES_FROM_DATA.md): 185 of 202"
+    },
+    {
+      "name": "volume level life",
+      "group": "levels",
+      "value": 183,
+      "unit": "days",
+      "source": "fitted on the original's saved server output (PREMINDI_RULES_FROM_DATA.md): 92%"
+    },
+    {
+      "name": "volume level made by",
+      "group": "levels",
+      "value": "a marked hour with at most one volume as high in the last 460 hourly bars",
+      "source": "fitted on the original's saved server output (2026-11-17): 39 right, 2 false, 6 missed of 188 marked hours"
+    },
+    {
+      "name": "prolonged level life",
+      "group": "levels",
+      "value": 30,
+      "unit": "days",
+      "source": "fitted on the original's saved server output (PREMINDI_RULES_FROM_DATA.md): 46 of 46 top-rated expiries"
+    },
+    {
+      "name": "level rating",
+      "group": "levels",
+      "value": "+1 per session that reached the level and held, the making session included",
+      "source": "fitted on the original's saved server output (PREMINDI_RULES_FROM_DATA.md): 604 of 607"
+    },
+    {
+      "name": "level touch tolerance",
+      "group": "levels",
+      "value": 0.2,
+      "unit": "x hourly ATR",
+      "source": "fitted on the original's saved server output (2026-11-17): 2,024 marked level-days, 32 missed and 23 false"
+    },
+    {
+      "name": "hourly closes beyond a level that a session is forgiven",
+      "group": "levels",
+      "value": 1,
+      "source": "fitted on the original's saved server output (2026-11-17): 95.2% of held / broken days of volume levels; same for liquidity levels"
+    },
+    {
+      "name": "level broken by",
+      "group": "levels",
+      "value": "an hourly close beyond",
+      "estimated": true,
+      "source": "fitted on the original's saved server output (PREMINDI_RULES_FROM_DATA.md): day extremes 978 of 982; assumed for the other kinds"
+    },
+    {
+      "name": "global extreme shown for",
+      "group": "levels",
+      "value": 23,
+      "unit": "hourly bars",
+      "source": "fitted on the original's saved server output (PREMINDI_RULES_FROM_DATA.md): 5,622 of 5,627"
+    },
+    {
+      "name": "global extreme period",
+      "group": "levels",
+      "value": "since the start of the previous futures quarter (Monday before the third Wednesday of Mar/Jun/Sep/Dec)",
+      "estimated": true,
+      "source": "restarts seen in the roll weeks; exact start unknown"
+    },
+    {
+      "name": "level reaction",
+      "group": "levels",
+      "value": "a session that reached a level and held it; from above = buying, from below = selling; running session unconfirmed",
+      "estimated": true,
+      "source": "help text chart_help_reaction_text + level day states; no saved reaction records to compare"
+    },
+    {
+      "name": "IVL price",
+      "group": "ivl",
+      "value": "close of the marked minute",
+      "source": "fitted on the original's saved server output (PREMINDI_RULES_FROM_DATA.md): 7 of 7"
+    },
+    {
+      "name": "IVL high: record of",
+      "group": "ivl",
+      "value": 4,
+      "unit": "hours",
+      "estimated": true,
+      "source": "server thresholds not recoverable (no minute volume saved)"
+    },
+    {
+      "name": "IVL extreme: record of",
+      "group": "ivl",
+      "value": 23,
+      "unit": "hours",
+      "estimated": true,
+      "source": "server thresholds not recoverable (no minute volume saved)"
+    },
+    {
+      "name": "IVL life in full history (high, extreme)",
+      "group": "ivl",
+      "value": [
+        24,
+        48
+      ],
+      "unit": "hours",
+      "estimated": true,
+      "source": "constants 24, 48, 3600 next to MinuteVolumeMarkLevel; meaning guessed"
+    }
+  ]
+}

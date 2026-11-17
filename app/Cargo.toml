@@ -1,0 +1,40 @@
+[package]
+name = "rdrflow-terminal"
+version = "0.1.0"
+edition = "2021"
+description = "rdrflow terminal: charts with real-volume order-flow indicators and options gamma/GEX"
+
+[[bin]]
+name = "rdrflow-terminal"
+path = "src/main.rs"
+
+[[bin]]
+name = "rithmic_probe"
+path = "src/bin/rithmic_probe.rs"
+
+[dependencies]
+eframe = { version = "0.29", default-features = false, features = ["glow", "default_fonts"] }
+egui = "0.29"
+ureq = { version = "2", default-features = false, features = ["json", "native-tls"] }
+native-tls = "0.2"
+tungstenite = { version = "0.24", default-features = false, features = ["native-tls", "handshake"] }
+lzma-rs = "0.3"
+# Exness API request signing (Ed25519 over a SHA-256 body hash)
+ed25519-dalek = "2"
+sha2 = "0.10"
+base64 = "0.22"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+image = { version = "0.25", default-features = false, features = ["png"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+winit = "0.30"
+
+[profile.release]
+# (no symbol table in the shipped program: it also carries build paths)
+strip = true
+opt-level = 2
+
+[profile.dev]
+opt-level = 1

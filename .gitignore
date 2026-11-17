@@ -1,0 +1,24 @@
+# Build output and the vendored toolchain (6+ GB, both can be rebuilt / reinstalled)
+app/target/
+app/.toolchain/
+# Screenshots taken for checks
+app/shots/
+
+# Session logs and state written by the tools around the project
+agent-session.jsonl
+build-activity.log
+feed.json
+usage.json
+inbox/
+pinned/
+
+# Personal Claude Code settings
+.claude/settings.local.json
+
+# Investigation of the original program: kept on this computer only
+attachments/
+capture/
+checks/
+investigation.cany/
+reference/
+craft.json

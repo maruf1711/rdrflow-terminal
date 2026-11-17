@@ -1,0 +1,243 @@
+# How the original works (rule sheet)
+
+The target `UniqUnits.exe` is only a Java launcher (jpackage, MSVC). The real program is
+`app/uniqunits-app.jar`: a Kotlin Compose Desktop app (Skiko), obfuscated (`com.uniqlab.*`).
+Addresses below are JVM classes/methods in that jar, except the launcher table.
+
+## The launcher (native, read with Ghidra)
+
+| Function | What it does |
+|---|---|
+| `FUN_14000c184` @ 0x14000c184 | Matches config keys (app.version, app.mainjar, app.mainmodule, app.mainclass, app.classpath, app.modulepath, app.runtime, app.splash, app.memory, arguments, java-options). |
+| `FUN_140015ebc` @ 0x140015ebc | `Jvm::initFromConfigFile` (jdk.jpackage JvmLauncher.cpp): builds the Java command line: `--module-path`, `-classpath`, `-splash:`, each java-options line, `-Djpackage.app-path=`, main module or class, `-jar`, then `arguments`. |
+| `entry` @ 0x140021c00 | CRT start (`__security_init_cookie`, `__scrt_common_main_seh`). A search of the program's strings for atr/indicator/chart/volume finds only DLL-loader text and the product name. |
+| `FUN_14000c48c` @ 0x14000c48c | Matches the config sections Application, JavaOptions, AppCDSJavaOptions, AppCDSGenerateCacheJavaOptions, ArgOptions. The program holds no zoom/candle/bar/scale text. |
+| `FUN_140005874` @ 0x140005874 | `findJvmLib` (AppLauncher.cpp): finds the Java runtime from `app.runtime` ("Using Java runtime from ..."), fails with "Failed to find JVM in ...". |
+
+A search of the program's strings for logo/watermark/icon/title finds nothing: the window, its icon
+(`app_logo.svg`, used by `com.uniqlab.desktop.MainKt`) and title live in the jar.
+
+UniqUnits.cfg gives `app.classpath=$APPDIR\uniqunits-app.jar` and `app.mainclass=com.uniqlab.desktop.MainKt`, so the
+native program holds no chart or indicator logic; everything below comes from the jar.
+
+## Where the indicators come from
+
+* The original does **not** compute its indicators on the computer. It downloads them from its
+  own server (`chartHttpService`, repositories `HourIndicatorsRepositoryImpl`,
+  `DayIndicatorsRepositoryImpl`, `MinuteIndicatorsRepositoryImpl`, live websocket
+  `com.uniqlab.desktop.chart.ws.WsHourLive`, `WsQube`, `WsLastQube`).
+* Per hour bar the server sends (`HistoricalHourIndicatorsDto$Payload$HoursResponse`):
+  `ts, atr, atrRUp, atrRUpInner, atrRUpOuter, atrRDn, atrRDnInner, atrRDnOuter, spread, volume,
+  volMark, pinbar, globalExtremTop, globalExtremBottom, minuteMarks`.
+* Levels (`LevelsResponse`): `id, type, price, from, to, totalTouches, daysInfo`; day info
+  (`DayInfoResponse`): `levelPrice, isResistance, isMax, touches, percentage, state, from, to`.
+* Day extremes (`DayExtremeResponse`): `id, type, price, from, to, touches, state, _cmePrice`
+  (note `_cmePrice`: the original also maps its CFD levels to the CME futures price).
+* Indicator types (enum `com.uniqlab.chart.api.model.IndicatorType` strings): CANDLE_REVERSAL,
+  CHART_SPREADS, CHART_VOLUME, CHART_VOLUME_MARKS, DAY_EXTREMUM, DYNAMIC_LEVEL_REACTION,
+  ELEVATED_VOLATILITY_1_0_ATR, EXTREME_VOLATILITY_1_5_ATR, VOLATILITY_1_ATR, VOLATILITY_1_5_ATR,
+  FALSE_BREAKOUT_PREV_DAY, GLOBAL_EXTREMUM, LEVELS_PROLONGATION, LEVELS_RESISTANCE,
+  LEVELS_SUPPORT, LEVELS_VOLUME, LEVEL_REACTION, MINUTE_MARKS, PINBARS, PIN_BAR,
+  TREND_BY_MAX_VOLUME, TREND_BY_TOP_RATED_VOLUME.
+* Level kinds (class `com.uniqlab.chart.b.b.f`, LevelMappers): LEVEL_100_RES, LEVEL_100_SUP,
+  DAY_EXTREM_RES, DAY_EXTREM_SUP, VOL_LEVEL, PROLONGATION. Pin kinds (`com.uniqlab.chart.b.b.j`):
+  PIN_UP, PIN_DOWN, PIN_DOUBLE.
+
+Because those numbers are made on the original's server, the rebuild computes its own versions
+locally from prices and futures volume, by rules fitted on the server output saved on this
+computer (see "Rebuild formulas").
+
+## Values read from the code
+
+| Rule | Value | Source |
+|---|---|---|
+| Up candle colour (premindi style) | 0xFFBBBBBB (light grey) | `com.uniqlab.chart.b.b.l.a(E)I`: `close >= open ? -4473925 : -16777216` |
+| Down candle colour (premindi style) | 0xFF000000 (black) | same |
+| Volume bar colour | same as its candle | `com.uniqlab.chart.b.b.s.a/b` call `l.a(bar)` |
+| Pin-bar marker offset | 0.15 × (high − low) beyond the extreme | `com.uniqlab.chart.b.b.j.a(List,Map,String)` |
+| Pin-bar kinds | PIN_UP → mark below low, PIN_DOWN → above high, PIN_DOUBLE → both | `com.uniqlab.chart.b.b.j.a(String,String)` |
+| ATR bands per hour | server sends 6 (atrRUp, atrRDn, atrRUpInner, atrRDnInner, atrRUpOuter, atrRDnOuter) plus atr; only 4 are drawn: atrRUp, atrRDn, atrRUpOuter, atrRDnOuter (the Inner pair is parsed and never read) | `HourIndicator$$serializer.<clinit>` field names; `com.uniqlab.chart.b.b.a.a(List)` builds `api.model.a$a(ts, atrRUp, atrRDn, upInner, dnInner, upOuter, dnOuter)`; its getters b/c/d/e return atrRUp/atrRDn/atrRUpOuter/atrRDnOuter |
+| Volatility thresholds | 1.0 ATR and 1.5 ATR | IndicatorType names `*_1_0_ATR`, `*_1_5_ATR` |
+| Constructor defaults (corrected) | thicknessLevelVolumeMax 2.5; colorTouchNow 0x9CF691FF; thicknessIvlExtreme 0.7 and thicknessIvlHigh 0.7. None of these belong to the ATR band (an earlier version of this sheet said they did) | `ChartStyleSettings.<init>(...,II,DefaultConstructorMarker)` mask bits 7, 25, 30, 31 matched to the field order of `ChartStyleSettings.toString` |
+| ATR range look, light preset | fill colorAtrFillInner 0x38D0D0D0; inner lines colorAtrStrokeInner 0x802A2A2A, thicknessAtrStrokeInner 0.5; top outer colorAtrOuterTop 0x99FF9193, thicknessAtrOuterTop 1.7; bottom outer colorAtrOuterBottom 0xFF91FFAE, thicknessAtrOuterBottom 1.7 | `ChartStyleSettings$a.f()` (constructor args 16–22) |
+| ATR range look, dark preset | fill 0x128C929B; inner 0xFF737980 @ 0.5; top 0xFFA6383D @ 1.7; bottom 0xFF32795C @ 1.7 | `ChartStyleSettings$a.g()` |
+| Window minimum | 768 × 680 (640 + 40 title bar) — used here as the smallest window (that MainKt.d/e set the minimum is *inferred* from their use) | `com.uniqlab.desktop.MainKt.<clinit>` (`sipush 768`, `sipush 640`, `bipush 40` via `course.impl.b.a.a.f.f.d()/e()`) |
+| Chart logo | the original draws no logo on its chart (no logo/watermark resource in the chart module); the rdrflow watermark is the person's own branding request | `composeResources/com.uniqlab.chart.impl.generated.resources` |
+| Chart background (light) | chartBackground 0xFFFFFFFF, pageBackground 0xFFFCFCF8, border 0xFF212119; used whenever the style's colorChartBackground is unset (both presets leave it unset). Dark theme comes from `y$a.b(...)` | `com.uniqlab.chart.a.y$a.a(FontFamily,I,I,Z)`; selection `y$a.a(Z,...)`; fallback `com.uniqlab.chart.a.z.a(y, ChartStyleSettings)` |
+| ATR painter | for each hourly record i: x from its bar to the next record's bar (step); fill a rectangle from min(y(atrRUp), y(atrRDn)) to max(...) with the fill colour (drawn even when the two have crossed); a horizontal inner-stroke segment at atrRUp and at atrRDn; a segment at atrRUpOuter (top colour/width) and at atrRDnOuter (bottom colour/width); a NaN value breaks that line | `com.uniqlab.chart.a.b.b.a(b.a,b.b,b.b,b.g)` |
+| Crisp lines | with the crisp-lines flag on, every ATR stroke is drawn at least 1 px wide (`max(width, 1)`) and the width it wanted turns into opacity: alpha × clamp(wanted / drawn, 0.25, 1). Off, widths and opacity are left as they are. The rebuild draws crisp (flag default *estimated* on) | `com.uniqlab.chart.a.b.b.a(ZF)F`, `com.uniqlab.chart.b.d.l.a(FFF)F` (painter passes 0.25f) |
+| Layer opacity | ChartLayerAlpha(atrBand, pinBars, qubes, extremes), each 1.0 by default; the chart passes atrBand to the ATR painter (`b.b(F)` from `k.a()` in `com.uniqlab.chart.a.q.a`), which multiplies the fill and line colours by it (`l.a(color, f)`). Rebuilt as the ATR range's "Opacity" setting, default 1.0 | `com.uniqlab.chart.a.k` (toString names, `<init>(FFFFI,…)` `fconst_1` ×4) |
+| ATR line widths on screen | width = full + (full·floor − full) · clamp((z − 5)/(250 − 5), 0, 1); outer floor 0.23529412, at least 0.5 px; inner floor 0.3, at least 0.2 px; times screen density. z is the chart's zoom number passed in by `com.uniqlab.chart.a.q.a` (taken here as bars on screen, *inferred* from its 5..250 range). With a second zoom limit set the curve bends at z = 84 | painter (`ldc 0.23529412f`, `0.3f`, `0.5f`, `0.2f`); curve `com.uniqlab.chart.a.r.a(DFFDD)F`; defaults 5 and 250 in `r.a(Lr;DFFDDILObject;)F`; 84 in `r.a(DFFLDouble;)F` |
+| ATR records to bars | each record's hour is matched to a bar index by its timestamp (`j.a([J,J)`), shifted −0.5 bar when the candle-centre flag is on | `com.uniqlab.chart.a.j.a(List,b.d)` |
+| Crosshair readout | O/H/L/C plus atrRUp, atrRDn, atrRUpOuter, atrRDnOuter of the hourly record nearest in time to the bar under the cursor | `components.y.a(b.d, b.c)` |
+| Style holder mapping | ChartStyleConfig fields colorAtrOuterTop/Bottom, colorAtrFillInner, colorAtrStrokeInner, thicknessAtrOuterTop/Bottom, thicknessAtrStrokeInner are read by the painter through `b.d.c.o/p/q/r` and `P/Q/R` | `com.uniqlab.chart.b.d.c.a(b.d.h)`, `b.d.h.toString` field names |
+| Style settings that exist | candle up/down fill+border, ATR inner fill/stroke, ATR outer top/bottom, day extremum, global extremum top/bottom, level default/volume/volume-max, prolongation, support/resistance default/H1, touch now/support/resistance, last price, ask | `ChartStyleSettings$$serializer` field names |
+| Drawing tools | trend line, ray, horizontal line, vertical line, rectangle, arrow (up/down), text, trajectory; line styles solid/dashed/dotted; widths 1–4 px | chart string resources (`strings.commonMain.cvr`) |
+| Chart periods | minute / hour / day processors (`MinutePeriodProcessor`, `HourPeriodProcessor`, `DayPeriodProcessor`) | `com.uniqlab.chart.impl.presentation.screens.chart.handlers` |
+
+## Rebuild formulas
+
+The indicator *values* are made on the original's server, so no formula could be read from its
+code. On 2026-11-17 they were fitted on the server output the original keeps on this computer:
+174 example charts (`~/.uniqunits/guidebook_charts`, `trading_case_charts`, hourly, 6A 6B 6C 6E
+6J 6N 6S, about 34,800 hours) and the chart cache of its database (EURUSD, 2,125 hours). The full
+report with every rejected alternative is `PREMINDI_RULES_FROM_DATA.md`; the code is `src/premindi.rs`.
+"Fit" below is how often the rule gives the server's own answer on those hours; the candles are
+the CFD while the server computes on the CME future, so a right rule still misses near a
+threshold. The test `premindi_rules_match_the_saved_example_charts` (run with `--ignored`) repeats
+the comparison with the Rust code: hourly ATR 3.1% mean error, ATR range boundaries 2.6% of the
+daily range, spread grade 96.9% the same, pin bar present or not 95.8%, volume mark present 276
+of 299, accumulation day 94.3%.
+
+| Rule | Value | Source and fit |
+|---|---|---|
+| Trading day | from 18:00 New York to the bar that starts at 16:00; the 17:00 New York hour (the exchange break) is left out of every calculation; follows US daylight time | `dayInfos.from/to` and `hours[]` of the saved output: the 17:00 candle exists but never has indicators |
+| Inverted pairs | USDCAD, USDJPY, USDCHF are computed on the future (1 / price) and turned over, so pin up/down and support/resistance swap. The rebuild computes on the CFD chart itself: the same picture, differences only from 1/x not being a straight line | saved output of 6C, 6J, 6S |
+| Hourly ATR (`atr`) | plain average of (high - low) of the last 69 hourly bars (3 sessions of 23), the bar itself included | chart cache, 1,966 hours: mean error 0.3 tick; windows 68 and 70 are next best; true range, EMA, Wilder rejected |
+| Daily range D | average (session high - session low) of the previous 5 sessions, the running one not counted | `atrRUpOuter - atrRUpInner = D` exactly; median error of D 0.6-1.4% (6J 2.9%); 3, 4, 6, 7, 10, 14 sessions give 4.5-18% |
+| ATR range lines | `atrRUp = running low + 1.0 D`, `atrRDn = running high - 1.0 D`, outer at 1.5 D, inner at 0.5 D (sent, never drawn by the original; a switch here, off by default); running since 18:00 New York | holds on 100% of 35,114 hours |
+| Spread grade | b = body / hourly ATR: above average (LIGHT_GREY) from 1.0, high (DARK_GREY) from 1.4, extreme (BLACK) from 2.85 | 97.4% of 34,701 hours; fitted cuts 0.97, 1.42, 2.87 |
+| Spread "blue" | *approximate*: range of 3 ATR and more with a body under 1 ATR | 50 right, 15 false, 23 missed of 73 |
+| Volume mark present | hourly volume of at least 0.95 of the largest of the previous 56 hourly bars | 678 right, 10 false, 52 missed |
+| Volume mark grade | r = volume / average of the last 115 hours: above average (PINK_LIGHT) under 3; from 3 "high" (PINK_DARK) when a larger hour stands inside those 115, "record" (RED) when none does; very high (BLACK) from 5.5 | pink light / dark 99.2%; red against black 83%; all five colours 70% - *partial* |
+| Volume mark "blue" | *estimate*: very high and the largest of the last 1380 hours (60 sessions), from 460 loaded hours on | the saved charts are too short to fit it; in them blue is almost always the largest hour of the whole chart |
+| Pin bar | wicks and body in hourly ATRs: long from 0.95; short from 0.45 when the wick is at least 2 bodies; next to a long wick the other wick counts from 0.6 (double); "candle pin" = long pin whose body is 1 ATR or more and longer than both wicks | 94.3% of 34,701 hours; present or not 95.4%. The true constants are probably 0.5 / 1.0 on futures prices; 0.45 / 0.95 fit CFD candles better |
+| Pin marker offset | 0.15 x (high - low) beyond the extreme | from the code (`com.uniqlab.chart.b.b.j`) |
+| Accumulation day (`qubes`) | X = sum of hourly bodies / (highest close - lowest close) of the session's 23 hours; average potential (QUBE_S) from 3.45, increased (QUBE_MAX) from 4.7; stamped on the session's last bar | 94% of 1,458 days; day range / ATR, volume, inside day rejected |
+| Liquidity levels (LEVEL_100) | high (RES) / low (SUP) of an hourly bar with no more extreme bar for 100 bars on each side; removed 14 days after the day it is broken | price: median error 0.04 ATR; 85% have 100 clear bars; 257 of 442 broken ones leave after exactly 14 days. "Broken" = a session with two or more hourly closes beyond (2026-11-17: of the level-days with exactly one such close 70 are "static" and 5 "broken" on the server; with two or more, 22 against 390) |
+| Volume levels (VOL_LEVEL) | the **close** of the marked hour; alive 6 calendar months (183 days), not removed when broken | close in 185 of 202; 183-188 days in 92%. Made by the hours marked RED_1, BLACK_1, BLACK_2 (310 of 310) and BLUE (93%) |
+| ... which hours make one | a marked hour whose volume is one of the two highest of the last 460 hourly bars (20 sessions): at most one of them is as high. The old rule (every very high / extreme mark) is the second choice of "Made by" | fitted 2026-11-17 on the 188 marked hours with 700 bars of history: 39 right, 2 false, 6 missed (Jaccard 0.83); windows of 437 and 483 bars give 0.81 and 0.80, "the record only" and "top three" are far worse. It explains the suffixes: BLACK_1 = record of the window, BLACK_2 and RED_1 = second |
+| Level rating (`touches`) | +1 for every session that reached the level and held (never more than 1 a day); top rated (`isMax`) = the highest rating among the volume levels alive | 604 of 607; 135 of 135. Fitted 2026-11-17 on 2,024 marked level-days: **reached** = a bar came within 0.2 hourly ATR of the level from the side of the session's open (0.2 gives 32 missed and 23 false; 0.15: 68 / 12; 0.25: 17 / 52); **held** = at most one hourly close on the far side (95.2%; "no close beyond" 86.9%, "at most two" 91.4%). The day that makes the level counts too, on its hours after the marked one (96.0% of 199). A day that broke the level adds nothing and the level stays; the server then leaves later crossings unmarked until a day holds again. Check on the saved live EURUSD (26 levels, Jul-Nov 2026): server 61 touches, this rule 65, the old rule 36; 19 levels exact, 25 within one |
+| Prolonged level (PROLONGATION) | a volume level that is top rated when its 6 months end goes on for 30 days under the letter P, rating from 0 | 46 of 46 |
+| Day extremes (DAY_EXTREM) | previous session's high and low, for one session; broken = an hourly close beyond | 978 of 982 |
+| Global extreme (`globalExtremeTop/Bottom`) | a counter: 1 on the bar that makes a new high (low), +1 a bar up to 23, then nothing | 5,622 of 5,627 |
+| ... of what period | *estimate*: since the start of the futures quarter before the current one (quarters start on the Monday before the third Wednesday of March, June, September, December), from 230 bars of history on | the server counts on the contract's own prices and restarts in the roll weeks (2025-03-14..18, 2025-06-12..16); the exact start cannot be told from CFD candles |
+| Level reaction | *reconstructed from the help text and the level states*: a session that reached a level and held it reacted - towards buying when it came from above, towards selling from below; the running session's reaction is unconfirmed (the original's purple) | help text `chart_help_reaction_text`; `state` = static / broken and `isResistance` of the saved level days. The saved output has no reaction records to compare with |
+| IVL (minute marks) | price = the close of the marked 1-minute bar (7 of 7); about 32 marks a day, of them about 1 blue and 6 black; only blue (extreme) and black (high) become lines; modes "full" and "last 3 days" | saved output; class names near `MinuteVolumeMarkLevel`; style `thicknessIvlExtreme` / `thicknessIvlHigh` 0.7 |
+| ... thresholds | *estimate, could not be recovered* (minute volume is not saved anywhere): "high" = the largest minute of the previous 4 hours, "extreme" = of the previous 23 hours; in the full history a line lives 24 h (high) / 48 h (extreme) | shaped after the hourly rule (a record of a window) and sized to give the saved daily counts; 24, 48 and 3600 are constants the original keeps next to these levels, their meaning is a guess |
+
+How the rebuild draws them (`src/indicators.rs`, category "Premium indicators"):
+
+* **ATR Range** (`atrbands`): as before (painter, widths and zoom floors from the code), now with
+  D of 5 sessions and plain high - low. Setting "Sessions" 5.
+* **Pin Bars** (`pinbars`): triangle under a long lower wick (buy colour) and over a long upper
+  wick (sell colour); "PIN", "PIN L" (long), "C-PIN" (candle pin).
+* **Spread** (`spreads`, lower pane): body / hourly ATR of each hour with guide lines at 1.0, 1.4
+  and 2.85; the stronger the grade the brighter the bar, gold = the "blue" case.
+* **Volume Marks** (`volmarks`, lower pane): hourly exchange volume; grades from dim grey through
+  gold to white, violet = extreme.
+* **Accumulation Day** (`accrual`): "ACC" (gold) / "ACC+" over the session's last bar.
+* **Liquidity Levels** (`srlevels`): R / S lines 2.5 px, dimmer once broken.
+* **Volume Levels** (`vollevels`): gold lines with the rating; the top rated one 2.5 px ("V MAX
+  n"), prolonged ones "P".
+* **Previous Period Extremes** (`dayext`): unchanged, lines 1.4 px (`thicknessDayExtremum`).
+* **Global Extreme** (`globalext`): "Q-EXT H" / "Q-EXT L" line from the bar of the extreme for 23
+  hourly bars; the newest of each side may stay to the right edge (switch).
+* **Level Reaction** (`reaction`): a translucent band 7 px thick over the level for the length of
+  the day that reacted, in the buy / sell colour, violet while the day is not over; over a volume
+  level the rating it had after that day stands by the band, away from the candles: under the
+  band of a day that bounced up, over the band of a day that turned down (the placement is read
+  from the chart description below, not from decompiled code). Over liquidity levels, volume
+  levels and (switch) day extremes. Changed 2026-11-17 from a triangle at the touching bar, which
+  read as a pin bar: the original's help text calls them "coloured markers over the levels", and
+  on its chart (EURUSD H1, 30 Oct - 17 Nov 2026) they are bands over the day's stretch of the
+  level - green with 1, 2, 3 under the days that bounced up from the volume level near 1.1143,
+  red with 6 over the day that turned down from the one near 1.1250.
+* **IVL** (`ivl`): thin lines to the right edge; white = extreme, grey = high. Uses the chart's
+  1-minute bars, or the finer exchange bars that came with the chart (1-minute under 1-30 minute
+  charts, 5-minute under 1-hour and 4-hour ones with the free feed).
+* **Premium indicators** (2026-11-17, the person's wording; the original's name is not shown
+  anywhere in the program): the eleven above form the list section "Premium indicators". The
+  toolbar button "Premium" opens them (plus Volume) as a list of switches that stays open while
+  they are switched; "Turn all on" there, and the button under "Ready sets" in the Indicators
+  window, put all twelve of `indicators::PREMIUM_SET` on the chart.
+* **Side-by-side check with the original (2026-11-17, EURUSD H1, the person's screenshot)**:
+  - IVL lines in the original are segments, not rays: about 24 hourly bars long for a "high"
+    mark and about 48 for the "extreme" (blue) one, also in the "3D" mode, and a fresh one runs
+    on past the last bar. The rebuild now draws them so (length counted in bars).
+  - Levels: the original keeps a level at the futures price it was made at and brings it to
+    the chart with the day's futures - CFD difference (`levelPrice` drifts daily, steps at the
+    roll). The rebuild now finds liquidity and volume levels on bars moved to the futures level
+    (`Hours::at_futures_level`) and draws them at price - today's difference. Result on that
+    screen: the volume level at 1.1145 is at 1.1146 here; the two liquidity levels are there
+    but about 10 pips higher (made before a contract roll: the free continuous future rolls
+    on another day than the original's); a third one (1.1076) is older than the loaded history.
+  - History: the free CFD feed's hourly file of the running month can lag by weeks, which left
+    a hole of two weeks in the chart; missing days are now filled from one-minute days (up to
+    31). The 1-hour chart loads 2 years of CFD bars and 2 years of futures bars (was 3 months of each). With Exness as the CFD source the older hours are asked page by page (1000 bars a request, a pause between) and kept in `cache/exness/<symbol>_H1.json` (prices only).
+* The rules are for hourly bars: finer charts are joined into hours first; on 4-hour and daily
+  charts they are applied to the chart's own bars and the legend says so.
+* Colours follow the rdrflow brand book (no red / green): the original's blue / black / red /
+  pink ranks became violet / white / gold / grey.
+* A layer saved by an older version for `atrbands`, `pinbars`, `srlevels`, `vollevels` or
+  `globalext` is opened with the new default settings (its old numbers meant something else).
+* **Volatility alerts** (`volatility`): unchanged - first bar where the day's range reaches 1.0
+  and 1.5 of a 14-day true-range ATR (*estimated*, not refitted).
+
+## CFD + futures (the person's request)
+
+* The screen never names the source: the chart, title, watchlist and price are the pair's own
+  (e.g. XAUUSD); indicators marked "real vol" quietly take volume, delta and trades from the matching
+  exchange contract. No futures rows, futures price tag, difference line or source text are shown
+  (the person's follow-up request). The price offset is still computed and used internally.
+
+* Chart prices are the CFD. Volume, delta, CVD, VWAP, volume profile, big trades, absorption,
+  delta divergence use the matching futures (GC, ES, NQ, YM, 6E, MBT, CL, FDAX), matched to CFD
+  bars by time.
+* **Difference** = futures close − CFD close at the same time; shown live, as a lower pane with
+  a 50-bar average, and futures prints are moved onto the CFD scale by subtracting it.
+* Delta with only OHLCV (free delayed data) is estimated as (2·close location − 1)·volume.
+
+## Options / GEX
+
+* Black–Scholes gamma/delta (r = 4%). GEX per strike = gamma × OI × 100 × S² × 1%; calls +,
+  puts −. Call wall = largest call GEX strike, put wall = largest put GEX strike, zero gamma =
+  spot where total GEX changes sign (re-priced over ±15%), max pain, P/C OI, net DEX.
+* Levels go onto the CFD chart with ratio CFD price ÷ options underlying price.
+* Sources: practice chain, free CBOE delayed quotes, dxFeed (paid, needs token).
+
+
+## rdrflow brand pass (2026-11-12)
+
+- Indicator list is now 62 entries (the `dom` depth-of-market layer was added on 2026-11-13; it was 61 after this pass) (`indicators::DEFS`): the made-up `spread` pane was removed; `sessionvp`, `tpo`, `clusterstat` and `stackedimb` were added (own algorithms, not from the original).
+- ATR range colours no longer use the original's light preset (`ChartStyleSettings$a.f()`: 0x38D0D0D0 / 0x802A2A2A / 0x99FF9193 / 0xFF91FFAE). The rdrflow brand book forbids red / green for direction, so the outer lines take the brand's `sell` (top) and `buy` (bottom) and the inner zone the muted grey. Widths, multiples, zoom floors and the stepped min..max fill are unchanged and still come from the decompiled painter (`com.uniqlab.chart.a.b.b.a`). The original's dark preset (`ChartStyleSettings$a.g()`) has not been decompiled.
+- Trading day (2026-11-13): `indicators::day_of` now rolls at 22:00 UTC (17:00 New York) instead of UTC midnight, so the Sunday-evening open is part of Monday. This changes where every per-day indicator starts a day (previous-day extremes, session VWAP, session profile, TPO, pivots, ATR range). The original takes its ATR values from its server, so its own day boundary is not known from the client code.
+- ATR range outer boundaries (2026-11-13, the person's request): the 1.5x lines are drawn as one continuous staircase (`Style::StepJoined`, risers included) instead of separate per-step segments. Values, widths and zoom floors are unchanged; the inner zone still uses separate steps as the original painter does.
+- ATAS settings pass (2026-11-13): 73 indicators. Eleven were added as counterparts of open ATAS indicators (Cluster Search, Unfinished Auction, Exhaustion, Delta Turnaround, Bid Ask, Bid Ask Volume Ratio, Market Power, Dynamic Levels, Cumulative Daily Volume, Relative Volume, Initial Balance) and existing ones gained ATAS-style settings. Setting names, defaults' meaning and formulas were taken from the published source (AtasPlatform/Indicators, `Technical/`); the code is our own.
+- Premium indicators pass (2026-11-17): 80 indicators. `atrbands`, `pinbars`, `srlevels`, `vollevels`, `globalext` were rewritten by the rules fitted on the original's saved server output, and `spreads`, `volmarks`, `accrual`, `reaction`, `ivl` were added (`src/premindi.rs`). See "Rebuild formulas" for each rule, its source and its fit.
+
+## Older history on scrolling back (2026-11-17)
+
+The person's request: scrolling left past the first bars loads older history by itself, as far as
+the source gives it. This is the terminal's own behaviour (nothing of the original is modelled).
+
+* Trigger (`chart.rs`): the view was moved by hand and its left edge is within 40 bars
+  (`app::OLDER_MARGIN`) of the first bar -> `App::want_older`. One step at a time; the next one is
+  asked when the bars of the previous came and the view is still there. Not during a replay, not
+  on range / Renko bars, not while the chart shows the estimate.
+* State per chart: `App::older` (`depth`, `pending`, `done`, `wait`); a new symbol, timeframe or
+  source starts from 0. Every later refresh loads the same depth, so the older bars stay.
+* The answer is the whole series again; the bars in front of the old first bar are counted by
+  time (`feeds::bars_in_front`) and the view moves right by that many, so what is on screen
+  stays in place. No bars in front = the source has nothing older (`done`, a note is shown). A
+  failed step is tried again after a minute.
+* What a step adds, and how many steps (`feeds::older_steps`):
+
+| Source | Step | Steps |
+|---|---|---|
+| Dukascopy, 1 hour / 4 hours | 12 monthly files | 8 / 10 (about 10 years) |
+| Dukascopy, day / week | 3 / 4 yearly files | 5 / 4 |
+| Dukascopy, 1 / 5 / 15 / 30 minutes | 1 / 2 / 4 / 6 days of tick files (24 requests a day, one every 1.1 s) | 4 / 5 / 5 / 5 |
+| Exness, 1 hour | a year (pages of 1000, kept in `cache/exness`) | 12 |
+| Exness, other timeframes | about 1000 trading bars (kept in memory for the run) | 12 |
+| OANDA | a page of 1500 candles before the first one (kept in memory for the run) | 12 |
+| AllTick | - (its history call gives only the newest bars) | 0 |
+| Demo | 500 bars | 6 |
+
+* Futures side: once a chart was scrolled back, the delayed feed is asked for its longest range at
+  that interval (7 days of minutes, 60 days of 5-30 minutes, 2 years of hours, 10 years of days).
+  Older candles than that have no volume, delta or volume-based indicators: the free feed has no
+  more. Binance and Rithmic history is not deepened by scrolling.
+* Checked: demo chart, `--older 2` -> 1,700 bars, `--older 7` -> 3,700 bars and the "all the
+  history" note, view unchanged. Not checked on live Dukascopy / Exness / OANDA from here.
+

@@ -515,6 +515,13 @@
       "source": "decompiled 2026-11-18: com.uniqlab.chart.a.j.a(List,b.d,float) (mapper), com.uniqlab.chart.a.b.h.a(b.a,b.b,b.b,b.g) (painter), com.uniqlab.chart.b.d.c static init (colours), com.uniqlab.chart.b.b.f.a(Integer,String) (highlightType). Ours keeps brand colours; the zoom-to-bar-width mapping is an estimate"
     },
     {
+      "name": "level price per day",
+      "group": "levels",
+      "value": "one stretch per day, each at its own levelPrice (server value); ours: futures price of the level less the futures - CFD difference at the session's last hour, for liquidity levels, volume levels and reaction bands",
+      "estimated": false,
+      "source": "decompiled 2026-11-18: com.uniqlab.chart.api.model.LevelDayInfo (from, to, levelPrice, state), com.uniqlab.data.chart.dto.HistoricalHourIndicatorsDto$Payload$DayInfoResponse, mapper com.uniqlab.chart.b.b.f.a(List,List,String,j,List) makes one LevelUIModel per day. Which difference of the day the server uses is an estimate"
+    },
+    {
       "name": "IVL price",
       "group": "ivl",
       "value": "close of the marked minute",

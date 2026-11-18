@@ -102,6 +102,10 @@ pub struct Level {
     /// Over 0 for a band (a level reaction): the least thickness it keeps when zoomed out.
     /// 0 for an ordinary line.
     pub band_min: f32,
+    /// A level kept at the futures price steps on the chart from day to day: (chart bar a
+    /// stretch starts at, its price), oldest first; `price` is the newest one. Empty for a
+    /// level at one price.
+    pub steps: Vec<(usize, f64)>,
 }
 
 #[derive(Clone)]
@@ -798,11 +802,11 @@ impl Hours {
         h
     }
     /// The hours at the future's price level (each bar moved by the futures - CFD difference of
-    /// its time), and today's difference. The original keeps a level at the futures price it
+    /// its time), and that difference for each hour. The original keeps a level at the futures price it
     /// was made at and brings it to the chart with the day's difference, so its levels drift
     /// by a pip or so a day and step when the contract rolls; levels found on these bars and
-    /// drawn at `price - today's difference` do the same.
-    pub fn at_futures_level(&self, ctx: &Ctx) -> (Vec<Bar>, f64) {
+    /// drawn with `day_steps` do the same.
+    pub fn at_futures_level(&self, ctx: &Ctx) -> (Vec<Bar>, Vec<f64>) {
         let mut shift: Vec<f64> = (0..self.bars.len()).map(|k| ctx.basis.get(self.last[k]).cloned().unwrap_or(f64::NAN)).collect();
         // hours without a futures bar take the nearest known difference
         let mut known = f64::NAN;
@@ -818,7 +822,21 @@ impl Hours {
             let s = if s.is_finite() { *s } else { first };
             Bar { o: b.o + s, h: b.h + s, l: b.l + s, c: b.c + s, ..*b }
         });
-        (bars.collect(), if known.is_finite() { known } else { 0.0 })
+        let bars: Vec<Bar> = bars.collect();
+        for x in shift.iter_mut() {
+            if !x.is_finite() {
+                *x = first;
+            }
+        }
+        (bars, shift)
+    }
+    /// A futures-price level on the chart, day by day: one stretch per session it lives in,
+    /// from hour `from` to hour `to` (or to the end), each at the level's price less that
+    /// session's last difference. The original gets a price per day for every level and draws
+    /// each day as its own stretch (see MECHANICS.md, "Levels step by day").
+    pub fn day_steps(&self, sess: &[(i64, usize, usize, f64, f64)], shift: &[f64], price: f64, from: usize, to: Option<usize>) -> Vec<(usize, f64)> {
+        let end = to.unwrap_or(usize::MAX);
+        sess.iter().filter(|s| s.2 >= from && s.1 <= end).map(|s| (self.first[s.1.max(from)], price - shift[s.2.min(end)])).collect()
     }
     /// The chart bar of hour `k` that made its high (or its low).
     pub fn extreme(&self, bars: &[Bar], k: usize, high: bool) -> usize {
@@ -1618,9 +1636,9 @@ pub fn compute(id: &str, p: &[f64], color: Color32, ctx: &Ctx) -> Output {
                     prof.poc = lo_p + step * (poc as f64 + 0.5);
                     prof.vah = lo_p + step * (va_hi as f64 + 1.0);
                     prof.val = lo_p + step * va_lo as f64;
-                    o.levels.push(Level { price: prof.poc, color: gold(), label: "VPOC".into(), dashed: false, width: 1.5, from_idx: Some(first), to_idx: None, band_min: 0.0 });
-                    o.levels.push(Level { price: prof.vah, color: muted(), label: "VAH".into(), dashed: true, width: 1.0, from_idx: Some(first), to_idx: None, band_min: 0.0 });
-                    o.levels.push(Level { price: prof.val, color: muted(), label: "VAL".into(), dashed: true, width: 1.0, from_idx: Some(first), to_idx: None, band_min: 0.0 });
+                    o.levels.push(Level { price: prof.poc, color: gold(), label: "VPOC".into(), dashed: false, width: 1.5, from_idx: Some(first), to_idx: None, band_min: 0.0, steps: Vec::new() });
+                    o.levels.push(Level { price: prof.vah, color: muted(), label: "VAH".into(), dashed: true, width: 1.0, from_idx: Some(first), to_idx: None, band_min: 0.0, steps: Vec::new() });
+                    o.levels.push(Level { price: prof.val, color: muted(), label: "VAL".into(), dashed: true, width: 1.0, from_idx: Some(first), to_idx: None, band_min: 0.0, steps: Vec::new() });
                     o.profile = Some(prof);
                 }
                 None => o.note = Some("needs futures volume".into()),
@@ -1648,7 +1666,7 @@ pub fn compute(id: &str, p: &[f64], color: Color32, ctx: &Ctx) -> Output {
                 let Some((poc, _, _)) = value_area(&tot, 0.7) else { continue };
                 let price = lo_p + (poc as f64 + 0.5) * step;
                 if (d.2 + 1..n).all(|i| b[i].h < price || b[i].l > price) {
-                    o.levels.push(Level { price, color, label: format!("nPOC {}", crate::fmt::date(b[d.1].t, "%d %b")), dashed: true, width: 1.0, from_idx: Some(d.2), to_idx: None, band_min: 0.0 });
+                    o.levels.push(Level { price, color, label: format!("nPOC {}", crate::fmt::date(b[d.1].t, "%d %b")), dashed: true, width: 1.0, from_idx: Some(d.2), to_idx: None, band_min: 0.0, steps: Vec::new() });
                 }
             }
             if ctx.clusters.is_empty() {
@@ -1874,6 +1892,7 @@ pub fn compute(id: &str, p: &[f64], color: Color32, ctx: &Ctx) -> Output {
                             from_idx: Some(i),
                             to_idx: Some(end.unwrap_or(n - 1)),
                             band_min: 0.0,
+                            steps: Vec::new(),
                         });
                     }
                 }
@@ -2077,7 +2096,7 @@ pub fn compute(id: &str, p: &[f64], color: Color32, ctx: &Ctx) -> Output {
                     let (_, first, last, op, h, l, _) = *d;
                     for (price, color, name) in [(h, sell_col(), "H"), (l, buy_col(), "L"), (op, muted(), "O")] {
                         if name != "O" || with_oc {
-                            o.levels.push(Level { price, color, label: format!("{}{}", tag, name), dashed: true, width: 1.2, from_idx: Some(first), to_idx: Some(last), band_min: 0.0 });
+                            o.levels.push(Level { price, color, label: format!("{}{}", tag, name), dashed: true, width: 1.2, from_idx: Some(first), to_idx: Some(last), band_min: 0.0, steps: Vec::new() });
                         }
                     }
                 }
@@ -2086,7 +2105,7 @@ pub fn compute(id: &str, p: &[f64], color: Color32, ctx: &Ctx) -> Output {
                 let (_, _, _, op, h, l, cl) = w[0];
                 let cur = w[1];
                 let mut level = |price: f64, color: Color32, name: &str, width: f32| {
-                    o.levels.push(Level { price, color, label: format!("{}{}", tag, name), dashed: true, width, from_idx: Some(cur.1), to_idx: Some(cur.2), band_min: 0.0 });
+                    o.levels.push(Level { price, color, label: format!("{}{}", tag, name), dashed: true, width, from_idx: Some(cur.1), to_idx: Some(cur.2), band_min: 0.0, steps: Vec::new() });
                 };
                 // (1.4: the original's thicknessDayExtremum)
                 level(h, sell_col(), "H", 1.4);
@@ -2123,6 +2142,7 @@ pub fn compute(id: &str, p: &[f64], color: Color32, ctx: &Ctx) -> Output {
                     from_idx: Some(hs.extreme(b, i, top)),
                     to_idx: if newest { None } else { Some(hs.last[to]) },
                     band_min: 0.0,
+                    steps: Vec::new(),
                 });
             }
             if ev.is_empty() {
@@ -2137,13 +2157,15 @@ pub fn compute(id: &str, p: &[f64], color: Color32, ctx: &Ctx) -> Output {
             // beyond breaks a level; it leaves the chart 14 days later.
             let hs = Hours::of(ctx);
             let past = p.get(2).cloned().unwrap_or(1.0) >= 0.5;
-            let (fb, now) = hs.at_futures_level(ctx);
+            let (fb, shift) = hs.at_futures_level(ctx);
+            let sess = premindi::sessions(&fb);
             for lv in premindi::sr_levels(&fb, pi(0), pf(1).max(0.0) as i64) {
                 if lv.to.is_some() && !past {
                     continue;
                 }
+                let steps = hs.day_steps(&sess, &shift, lv.price, lv.at, lv.to);
                 o.levels.push(Level {
-                    price: lv.price - now,
+                    price: steps.last().map(|s| s.1).unwrap_or(lv.price),
                     color: with_alpha(if lv.resistance { sell_col() } else { buy_col() }, if lv.broken.is_some() { 90 } else { 170 }),
                     label: if lv.resistance { "R" } else { "S" }.into(),
                     dashed: false,
@@ -2151,6 +2173,7 @@ pub fn compute(id: &str, p: &[f64], color: Color32, ctx: &Ctx) -> Output {
                     from_idx: Some(hs.extreme(b, lv.at, lv.resistance)),
                     to_idx: lv.to.map(|k| hs.last[k]),
                     band_min: 0.0,
+                    steps,
                 });
             }
             if !hs.exact {
@@ -2168,13 +2191,14 @@ pub fn compute(id: &str, p: &[f64], color: Color32, ctx: &Ctx) -> Output {
             let marks = premindi::vol_marks(&hs.bars);
             let makers: Vec<bool> = if pf(1) >= 0.5 { marks.iter().map(|m| *m >= 4).collect() } else { premindi::level_hours(&hs.bars, &marks) };
             let life = (p.first().cloned().unwrap_or(6.0).max(0.1) * 30.5).round() as i64;
-            let (fb, now) = hs.at_futures_level(ctx);
+            let (fb, shift) = hs.at_futures_level(ctx);
             // (sessions of the shifted bars: the levels live at the futures price)
             let sess = premindi::sessions(&fb);
             for lv in premindi::vol_levels(&fb, &makers, &sess, life) {
                 let name = if lv.prolonged { "P" } else if lv.top { "V MAX" } else { "V" };
+                let steps = hs.day_steps(&sess, &shift, lv.price, lv.at, lv.to);
                 o.levels.push(Level {
-                    price: lv.price - now,
+                    price: steps.last().map(|s| s.1).unwrap_or(lv.price),
                     color: if lv.prolonged { with_alpha(gold(), 150) } else { gold() },
                     label: if lv.touches > 0 { format!("{} {}", name, lv.touches) } else { name.to_string() },
                     dashed: false,
@@ -2182,6 +2206,7 @@ pub fn compute(id: &str, p: &[f64], color: Color32, ctx: &Ctx) -> Output {
                     from_idx: Some(hs.first[lv.at]),
                     to_idx: lv.to.map(|k| hs.last[k]),
                     band_min: 0.0,
+                    steps,
                 });
             }
             if hs.bars.iter().all(|x| !x.v.is_finite()) {
@@ -2200,7 +2225,7 @@ pub fn compute(id: &str, p: &[f64], color: Color32, ctx: &Ctx) -> Output {
             let mut levels: Vec<(f64, usize, Option<usize>)> = Vec::new();
             // the rating each of `levels` has now (None: not a volume level)
             let mut rating: Vec<Option<u32>> = Vec::new();
-            let (fb, now) = hs.at_futures_level(ctx);
+            let (fb, shift) = hs.at_futures_level(ctx);
             let sess = premindi::sessions(&fb);
             if pf(0) >= 0.5 {
                 let side = premindi::SR_SIDE;
@@ -2257,7 +2282,8 @@ pub fn compute(id: &str, p: &[f64], color: Color32, ctx: &Ctx) -> Output {
                     sell_col()
                 };
                 o.levels.push(Level {
-                    price: price - now,
+                    // (at that day's own difference, where the level's stretch of the day is)
+                    price: price - shift[s.2],
                     color: with_alpha(color, REACTION_ALPHA),
                     label,
                     dashed: false,
@@ -2265,6 +2291,7 @@ pub fn compute(id: &str, p: &[f64], color: Color32, ctx: &Ctx) -> Output {
                     from_idx: Some(hs.first[s.1]),
                     to_idx: Some(hs.last[s.2]),
                     band_min: if confirmed { REACTION_MIN_DONE } else { REACTION_MIN_RUNNING },
+                    steps: Vec::new(),
                 });
             }
             if !hs.exact {
@@ -2318,7 +2345,7 @@ pub fn compute(id: &str, p: &[f64], color: Color32, ctx: &Ctx) -> Output {
                     // that a weekend does not eat it; a fresh one runs on past the last bar
                     let life = if grade == 2 { premindi::IVL_EXTREME_LIFE } else { premindi::IVL_HIGH_LIFE };
                     let to_idx = Some(at[k] + (life / ctx.step_secs.max(1)).max(1) as usize);
-                    o.levels.push(Level { price: m[k].c, color: if grade == 2 { text_col() } else { with_alpha(muted(), 200) }, label: String::new(), dashed: false, width: if grade == 2 { 1.2 } else { 0.7 }, from_idx: Some(at[k]), to_idx, band_min: 0.0 });
+                    o.levels.push(Level { price: m[k].c, color: if grade == 2 { text_col() } else { with_alpha(muted(), 200) }, label: String::new(), dashed: false, width: if grade == 2 { 1.2 } else { 0.7 }, from_idx: Some(at[k]), to_idx, band_min: 0.0, steps: Vec::new() });
                 }
                 o.note = Some(if step > 60 { format!("from {}-minute volume here (1-minute on a chart of 1 to 30 minutes); thresholds are an estimate", step / 60) } else { "thresholds are an estimate of the original's".to_string() });
             }
@@ -2422,7 +2449,7 @@ pub fn compute(id: &str, p: &[f64], color: Color32, ctx: &Ctx) -> Output {
                 let mut ray = |k: usize, color: Color32| {
                     let price = cl.price(k);
                     let end = (i + 1..n).find(|j| b[*j].l <= price && b[*j].h >= price);
-                    o.levels.push(Level { price, color, label: "UA".into(), dashed: true, width: 1.0, from_idx: Some(i), to_idx: Some(end.unwrap_or(n - 1)), band_min: 0.0 });
+                    o.levels.push(Level { price, color, label: "UA".into(), dashed: true, width: 1.0, from_idx: Some(i), to_idx: Some(end.unwrap_or(n - 1)), band_min: 0.0, steps: Vec::new() });
                 };
                 if cl.ask[lo_k] > 0.0 && cl.bid[lo_k] > bid_f {
                     ray(lo_k, buy_col());
@@ -2616,7 +2643,7 @@ pub fn compute(id: &str, p: &[f64], color: Color32, ctx: &Ctx) -> Output {
                     }
                     let r = h - l;
                     let mut level = |price: f64, color: Color32, label: String, dashed: bool| {
-                        o.levels.push(Level { price, color, label, dashed, width: if dashed { 1.0 } else { 1.5 }, from_idx: Some(first), to_idx: Some(last), band_min: 0.0 });
+                        o.levels.push(Level { price, color, label, dashed, width: if dashed { 1.0 } else { 1.5 }, from_idx: Some(first), to_idx: Some(last), band_min: 0.0, steps: Vec::new() });
                     };
                     level(h, sell_col(), "IBH".into(), false);
                     level(l, buy_col(), "IBL".into(), false);
@@ -2636,7 +2663,7 @@ pub fn compute(id: &str, p: &[f64], color: Color32, ctx: &Ctx) -> Output {
                 if k >= 3 + pi(0) {
                     break;
                 }
-                o.levels.push(Level { price: *price, color: *col, label: label.clone(), dashed: k >= 3, width: if k < 3 { 2.0 } else { 1.0 }, from_idx: None, to_idx: None, band_min: 0.0 });
+                o.levels.push(Level { price: *price, color: *col, label: label.clone(), dashed: k >= 3, width: if k < 3 { 2.0 } else { 1.0 }, from_idx: None, to_idx: None, band_min: 0.0, steps: Vec::new() });
             }
             if ctx.gamma_levels.is_empty() {
                 o.note = Some("Load an options chain (Options panel) to see gamma levels".into());
@@ -2653,6 +2680,19 @@ mod tests {
 
     fn bar(t: i64, h: f64, l: f64) -> Bar {
         Bar { t, o: l, h, l, c: h, v: 0.0, delta: 0.0, delta_is_real: false }
+    }
+
+    #[test]
+    fn a_futures_level_steps_with_each_days_difference() {
+        // three sessions of two hours each, one chart bar per hour; the futures stood 35 over
+        // the chart on the first day, 20 on the second and 2 on the third
+        let hs = Hours { bars: Vec::new(), first: (0..6).collect(), last: (0..6).collect(), exact: true };
+        let sess = [(1, 0, 1, 0.0, 0.0), (2, 2, 3, 0.0, 0.0), (3, 4, 5, 0.0, 0.0)];
+        let shift = [35.0, 35.0, 20.0, 20.0, 2.0, 2.0];
+        // a level made in the second hour and still alive: one stretch a day, each at its own price
+        assert_eq!(hs.day_steps(&sess, &shift, 4437.0, 1, None), vec![(1, 4402.0), (2, 4417.0), (4, 4435.0)]);
+        // one that ended in the first hour of the second day keeps that day's price at its end
+        assert_eq!(hs.day_steps(&sess, &shift, 4437.0, 0, Some(2)), vec![(0, 4402.0), (2, 4417.0)]);
     }
 
     #[test]

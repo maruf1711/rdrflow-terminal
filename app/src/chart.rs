@@ -788,8 +788,26 @@ impl App {
                 let x0 = lv.from_idx.map(|i| geo.x(i as f64) - self.bar_w / 2.0).unwrap_or(main.left()).max(main.left());
                 let x1 = lv.to_idx.map(|i| geo.x(i as f64) + self.bar_w / 2.0).unwrap_or(main.right()).min(main.right());
                 let y = geo.y(lv.price);
-                if x1 <= x0 || y < main.top() || y > main.bottom() {
+                let seen = |y: f32| y >= main.top() && y <= main.bottom();
+                if x1 <= x0 || (lv.steps.len() < 2 && !seen(y)) {
                     continue;
+                }
+                if lv.steps.len() > 1 {
+                    // a level that steps from day to day: each day's stretch at its own price,
+                    // as the original draws a level (the name stays with the newest stretch)
+                    let st = Stroke::new(lv.width, lv.color);
+                    let start = |i: usize| (geo.x(i as f64) - self.bar_w / 2.0).clamp(x0, x1);
+                    for (j, (i, price)) in lv.steps.iter().enumerate() {
+                        let xa = if j == 0 { x0 } else { start(*i) };
+                        let xb = lv.steps.get(j + 1).map(|n| start(n.0)).unwrap_or(x1);
+                        let ys = geo.y(*price);
+                        if xb > xa && seen(ys) {
+                            mainp.line_segment([pos2(xa, ys), pos2(xb, ys)], st);
+                        }
+                    }
+                    if !seen(y) {
+                        continue;
+                    }
                 }
                 if lv.band_min > 0.0 {
                     // A band (a level reaction), drawn as the original's level painter draws its
@@ -806,7 +824,9 @@ impl App {
                     continue;
                 }
                 let st = Stroke::new(lv.width, lv.color);
-                if lv.dashed {
+                if lv.steps.len() > 1 {
+                    // (drawn above, stretch by stretch)
+                } else if lv.dashed {
                     dashed(&mainp, pos2(x0, y), pos2(x1, y), st, 6.0, 4.0);
                 } else {
                     mainp.line_segment([pos2(x0, y), pos2(x1, y)], st);

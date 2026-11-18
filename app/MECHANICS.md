@@ -166,6 +166,24 @@ How the rebuild draws them (`src/indicators.rs`, category "Premium indicators"):
     History: 2026-11-17 a 7 px band replaced a triangle at the touching bar; 2026-11-18 by-eye
     opacity 150 with 1 px edges and the number under bounce-up days were replaced by the
     decompiled values above.
+* **Levels step by day** (decompiled 2026-11-18). The server sends each level as a list of days:
+  `DayInfoResponse(ts, from, to, state, percentage, levelPrice, isMax, isResistance, touches)`
+  (`com.uniqlab.data.chart.dto.HistoricalHourIndicatorsDto$Payload$DayInfoResponse`), kept as
+  `LevelDayInfo(symbol, dayInfoId, period, parentLevelId, from, to, percentage, levelPrice,
+  state, isMax, isResistance, touches)` (`com.uniqlab.chart.api.model.LevelDayInfo`; getters
+  b() = from, c() = to, d() = levelPrice, e() = state). The mapper
+  `com.uniqlab.chart.b.b.f.a(List, List, String, j, List)` loops over those days and makes one
+  `LevelUIModel` per day with that day's `from`, `to` and `levelPrice` (state "dynamic" sets
+  `hasLastDayTouch`, state "broken" ends the level), so a level is drawn as one stretch a day,
+  each at its own price, and its reaction band lies on that day's stretch.
+  * Ours (`Hours::day_steps`, `Level::steps`, stepped drawing in `chart.rs`): liquidity levels,
+    volume levels and reaction bands take, for each session, the level's futures price less the
+    futures - CFD difference at that session's last hour. Before this the whole line and every
+    band used today's difference, so on XAUUSD in September 2026 (difference then about +35,
+    +2.3 in November) a band stood about 33 dollars over the candles that made it.
+  * Estimate: which difference of the day the server uses (ours: the session's last hour,
+    smoothed over 30 bars). The +35 for September is inferred from the 34 - 37 dollar gap on the
+    owner's screenshot, not read from futures bars.
 * **IVL** (`ivl`): thin lines to the right edge; white = extreme, grey = high. Uses the chart's
   1-minute bars, or the finer exchange bars that came with the chart (1-minute under 1-30 minute
   charts, 5-minute under 1-hour and 4-hour ones with the free feed).
@@ -181,7 +199,8 @@ How the rebuild draws them (`src/indicators.rs`, category "Premium indicators"):
   - Levels: the original keeps a level at the futures price it was made at and brings it to
     the chart with the day's futures - CFD difference (`levelPrice` drifts daily, steps at the
     roll). The rebuild now finds liquidity and volume levels on bars moved to the futures level
-    (`Hours::at_futures_level`) and draws them at price - today's difference. Result on that
+    (`Hours::at_futures_level`) and draws them day by day (see "Levels step by day" below;
+    until 2026-11-18 the whole line stood at price - today's difference). Result on that
     screen: the volume level at 1.1145 is at 1.1146 here; the two liquidity levels are there
     but about 10 pips higher (made before a contract roll: the free continuous future rolls
     on another day than the original's); a third one (1.1076) is older than the loaded history.

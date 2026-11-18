@@ -510,9 +510,9 @@
     {
       "name": "level reaction band",
       "group": "levels",
-      "value": "band 7 px thick, fill opacity 150 of 255, 1 px edges in the full colour",
-      "estimated": true,
-      "source": "by eye (2026-11-18), so the band reads over a thick level line; the original's painter was not decompiled"
+      "value": "filled rectangle centred on the level: thickness 10.0 x scale x zoomFactor(1.0..0.3), never under 8 (finished day) or 5 (running day); colours colorTouchResistance 0x9CFF9193, colorTouchSupport 0x9C91FFAE, colorTouchNow 0x9CF691FF (alpha 156), day extreme 0x9CBBBBBB; touchCount over the band at level - half - 2, only for volume / prolonged levels",
+      "estimated": false,
+      "source": "decompiled 2026-11-18: com.uniqlab.chart.a.j.a(List,b.d,float) (mapper), com.uniqlab.chart.a.b.h.a(b.a,b.b,b.b,b.g) (painter), com.uniqlab.chart.b.d.c static init (colours), com.uniqlab.chart.b.b.f.a(Integer,String) (highlightType). Ours keeps brand colours; the zoom-to-bar-width mapping is an estimate"
     },
     {
       "name": "IVL price",

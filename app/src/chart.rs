@@ -791,29 +791,27 @@ impl App {
                 if x1 <= x0 || y < main.top() || y > main.bottom() {
                     continue;
                 }
+                if lv.band_min > 0.0 {
+                    // A band (a level reaction), drawn as the original's level painter draws its
+                    // "touch area": a filled rectangle centred on the level, whose thickness
+                    // shrinks as the chart is zoomed out but never under the band's floor, and the
+                    // number over it, 2 px clear, at the middle of the stretch. (How the zoom maps
+                    // to our bar width is ours: full thickness from the default 9 px bar up.)
+                    let zoom = (self.bar_w / 9.0).clamp(0.3, 1.0);
+                    let half = (lv.width * zoom).max(lv.band_min) / 2.0;
+                    mainp.rect_filled(Rect::from_min_max(pos2(x0, y - half), pos2(x1, y + half)), 0.0, lv.color);
+                    if !lv.label.is_empty() && x1 - x0 > 14.0 {
+                        mainp.text(pos2((x0 + x1) / 2.0, y - half - 2.0), Align2::CENTER_BOTTOM, &lv.label, theme::mono(9.5), crate::indicators::without_alpha(lv.color));
+                    }
+                    continue;
+                }
                 let st = Stroke::new(lv.width, lv.color);
                 if lv.dashed {
                     dashed(&mainp, pos2(x0, y), pos2(x1, y), st, 6.0, 4.0);
                 } else {
                     mainp.line_segment([pos2(x0, y), pos2(x1, y)], st);
                 }
-                if lv.to_idx.is_some() && lv.width >= crate::indicators::REACTION_BAND {
-                    // a band keeps thin edges in its full colour, so that it still reads when a
-                    // thick level line of a close colour lies under it (our choice, by eye)
-                    let edge = Stroke::new(1.0, crate::indicators::without_alpha(lv.color));
-                    for dy in [-lv.width / 2.0, lv.width / 2.0] {
-                        mainp.line_segment([pos2(x0, y + dy), pos2(x1, y + dy)], edge);
-                    }
-                }
-                if lv.to_idx.is_some() && lv.width >= crate::indicators::REACTION_BAND && !lv.label.is_empty() {
-                    // a band (a level reaction) carries its number at its middle, on the side away
-                    // from the candles, in the full colour of the band
-                    if x1 - x0 > 14.0 {
-                        let off = lv.width / 2.0 + 6.0;
-                        let ty = if lv.label_under { y + off } else { y - off };
-                        mainp.text(pos2((x0 + x1) / 2.0, ty), Align2::CENTER_CENTER, &lv.label, theme::mono(9.5), crate::indicators::without_alpha(lv.color));
-                    }
-                } else if lv.to_idx.is_some() && x1 - x0 > 70.0 && !lv.label.is_empty() {
+                if lv.to_idx.is_some() && x1 - x0 > 70.0 && !lv.label.is_empty() {
                     // a level that covers one stretch of bars carries its name at the right end
                     mainp.text(pos2(x1 - 4.0, y - 7.0), Align2::RIGHT_CENTER, &lv.label, theme::mono(9.5), lv.color);
                 }

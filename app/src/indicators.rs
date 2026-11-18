@@ -82,12 +82,13 @@ pub struct Marker {
     pub text: String,
 }
 
-/// Thickness of the band a level reaction is drawn with. A level this thick carries its name
-/// over its middle.
-pub const REACTION_BAND: f32 = 7.0;
-/// Opacity of that band's fill (of 255). By eye, not from the original: strong enough to show
-/// over the 2.5 px gold line of a top-rated volume level, with the candles still seen through.
-pub const REACTION_ALPHA: u8 = 150;
+/// The band a level reaction is drawn with, as the original's level mapper and painter set it
+/// (see MECHANICS.md, "Level Reaction"): 10 units thick at normal zoom, never thinner than 8
+/// for a finished day or 5 for the running one, filled at opacity 156 of 255.
+pub const REACTION_BAND: f32 = 10.0;
+pub const REACTION_MIN_DONE: f32 = 8.0;
+pub const REACTION_MIN_RUNNING: f32 = 5.0;
+pub const REACTION_ALPHA: u8 = 156;
 
 #[derive(Clone)]
 pub struct Level {
@@ -98,8 +99,9 @@ pub struct Level {
     pub width: f32,
     pub from_idx: Option<usize>,
     pub to_idx: Option<usize>,
-    /// A band's number stands under it instead of over it.
-    pub label_under: bool,
+    /// Over 0 for a band (a level reaction): the least thickness it keeps when zoomed out.
+    /// 0 for an ordinary line.
+    pub band_min: f32,
 }
 
 #[derive(Clone)]
@@ -1616,9 +1618,9 @@ pub fn compute(id: &str, p: &[f64], color: Color32, ctx: &Ctx) -> Output {
                     prof.poc = lo_p + step * (poc as f64 + 0.5);
                     prof.vah = lo_p + step * (va_hi as f64 + 1.0);
                     prof.val = lo_p + step * va_lo as f64;
-                    o.levels.push(Level { price: prof.poc, color: gold(), label: "VPOC".into(), dashed: false, width: 1.5, from_idx: Some(first), to_idx: None, label_under: false });
-                    o.levels.push(Level { price: prof.vah, color: muted(), label: "VAH".into(), dashed: true, width: 1.0, from_idx: Some(first), to_idx: None, label_under: false });
-                    o.levels.push(Level { price: prof.val, color: muted(), label: "VAL".into(), dashed: true, width: 1.0, from_idx: Some(first), to_idx: None, label_under: false });
+                    o.levels.push(Level { price: prof.poc, color: gold(), label: "VPOC".into(), dashed: false, width: 1.5, from_idx: Some(first), to_idx: None, band_min: 0.0 });
+                    o.levels.push(Level { price: prof.vah, color: muted(), label: "VAH".into(), dashed: true, width: 1.0, from_idx: Some(first), to_idx: None, band_min: 0.0 });
+                    o.levels.push(Level { price: prof.val, color: muted(), label: "VAL".into(), dashed: true, width: 1.0, from_idx: Some(first), to_idx: None, band_min: 0.0 });
                     o.profile = Some(prof);
                 }
                 None => o.note = Some("needs futures volume".into()),
@@ -1646,7 +1648,7 @@ pub fn compute(id: &str, p: &[f64], color: Color32, ctx: &Ctx) -> Output {
                 let Some((poc, _, _)) = value_area(&tot, 0.7) else { continue };
                 let price = lo_p + (poc as f64 + 0.5) * step;
                 if (d.2 + 1..n).all(|i| b[i].h < price || b[i].l > price) {
-                    o.levels.push(Level { price, color, label: format!("nPOC {}", crate::fmt::date(b[d.1].t, "%d %b")), dashed: true, width: 1.0, from_idx: Some(d.2), to_idx: None, label_under: false });
+                    o.levels.push(Level { price, color, label: format!("nPOC {}", crate::fmt::date(b[d.1].t, "%d %b")), dashed: true, width: 1.0, from_idx: Some(d.2), to_idx: None, band_min: 0.0 });
                 }
             }
             if ctx.clusters.is_empty() {
@@ -1871,7 +1873,7 @@ pub fn compute(id: &str, p: &[f64], color: Color32, ctx: &Ctx) -> Output {
                             width: 2.0,
                             from_idx: Some(i),
                             to_idx: Some(end.unwrap_or(n - 1)),
-                            label_under: false,
+                            band_min: 0.0,
                         });
                     }
                 }
@@ -2075,7 +2077,7 @@ pub fn compute(id: &str, p: &[f64], color: Color32, ctx: &Ctx) -> Output {
                     let (_, first, last, op, h, l, _) = *d;
                     for (price, color, name) in [(h, sell_col(), "H"), (l, buy_col(), "L"), (op, muted(), "O")] {
                         if name != "O" || with_oc {
-                            o.levels.push(Level { price, color, label: format!("{}{}", tag, name), dashed: true, width: 1.2, from_idx: Some(first), to_idx: Some(last), label_under: false });
+                            o.levels.push(Level { price, color, label: format!("{}{}", tag, name), dashed: true, width: 1.2, from_idx: Some(first), to_idx: Some(last), band_min: 0.0 });
                         }
                     }
                 }
@@ -2084,7 +2086,7 @@ pub fn compute(id: &str, p: &[f64], color: Color32, ctx: &Ctx) -> Output {
                 let (_, _, _, op, h, l, cl) = w[0];
                 let cur = w[1];
                 let mut level = |price: f64, color: Color32, name: &str, width: f32| {
-                    o.levels.push(Level { price, color, label: format!("{}{}", tag, name), dashed: true, width, from_idx: Some(cur.1), to_idx: Some(cur.2), label_under: false });
+                    o.levels.push(Level { price, color, label: format!("{}{}", tag, name), dashed: true, width, from_idx: Some(cur.1), to_idx: Some(cur.2), band_min: 0.0 });
                 };
                 // (1.4: the original's thicknessDayExtremum)
                 level(h, sell_col(), "H", 1.4);
@@ -2120,7 +2122,7 @@ pub fn compute(id: &str, p: &[f64], color: Color32, ctx: &Ctx) -> Output {
                     width: 2.0,
                     from_idx: Some(hs.extreme(b, i, top)),
                     to_idx: if newest { None } else { Some(hs.last[to]) },
-                    label_under: false,
+                    band_min: 0.0,
                 });
             }
             if ev.is_empty() {
@@ -2148,7 +2150,7 @@ pub fn compute(id: &str, p: &[f64], color: Color32, ctx: &Ctx) -> Output {
                     width: 2.5,
                     from_idx: Some(hs.extreme(b, lv.at, lv.resistance)),
                     to_idx: lv.to.map(|k| hs.last[k]),
-                    label_under: false,
+                    band_min: 0.0,
                 });
             }
             if !hs.exact {
@@ -2179,7 +2181,7 @@ pub fn compute(id: &str, p: &[f64], color: Color32, ctx: &Ctx) -> Output {
                     width: if lv.top || lv.prolonged { 2.5 } else { 0.8 },
                     from_idx: Some(hs.first[lv.at]),
                     to_idx: lv.to.map(|k| hs.last[k]),
-                    label_under: false,
+                    band_min: 0.0,
                 });
             }
             if hs.bars.iter().all(|x| !x.v.is_finite()) {
@@ -2193,8 +2195,7 @@ pub fn compute(id: &str, p: &[f64], color: Color32, ctx: &Ctx) -> Output {
             // towards buying when it came from above, towards selling from below. The running
             // day's reaction is not confirmed until the day is over. Drawn as the original does:
             // a coloured band over the level for the length of that day, and over a volume level
-            // the rating the level had after it: under the band of a day that bounced up, over
-            // the band of a day that turned down, away from the candles.
+            // the rating the level had after it, always over the band.
             let hs = Hours::of(ctx);
             let mut levels: Vec<(f64, usize, Option<usize>)> = Vec::new();
             // the rating each of `levels` has now (None: not a volume level)
@@ -2213,6 +2214,8 @@ pub fn compute(id: &str, p: &[f64], color: Color32, ctx: &Ctx) -> Output {
                 levels.extend(vl.iter().map(|l| (l.price, l.at, l.to)));
                 rating.extend(vl.iter().map(|l| Some(l.touches)));
             }
+            // (day extremes come last: their finished reactions are grey, as in the original)
+            let extremes_from = levels.len();
             if pf(2) >= 0.5 {
                 // (the sessions' highs and lows on the same shifted bars)
                 for w in premindi::sessions(&fb).windows(2) {
@@ -2235,7 +2238,7 @@ pub fn compute(id: &str, p: &[f64], color: Color32, ctx: &Ctx) -> Output {
             }
             // two levels at one price share one band a day; the band keeps the rating if either has one
             let mut drawn: std::collections::HashMap<(usize, u64), usize> = std::collections::HashMap::new();
-            for ((_, price, buy, confirmed, si, _), label) in found.iter().cloned().zip(labels) {
+            for ((_, price, buy, confirmed, si, li), label) in found.iter().cloned().zip(labels) {
                 let s = sess[si];
                 if let Some(at) = drawn.get(&(si, price.to_bits())) {
                     if o.levels[*at].label.is_empty() {
@@ -2244,7 +2247,15 @@ pub fn compute(id: &str, p: &[f64], color: Color32, ctx: &Ctx) -> Output {
                     continue;
                 }
                 drawn.insert((si, price.to_bits()), o.levels.len());
-                let color = if !confirmed { ser(2) } else if buy { buy_col() } else { sell_col() };
+                let color = if !confirmed {
+                    ser(2)
+                } else if li >= extremes_from {
+                    Color32::from_rgb(0xBB, 0xBB, 0xBB)
+                } else if buy {
+                    buy_col()
+                } else {
+                    sell_col()
+                };
                 o.levels.push(Level {
                     price: price - now,
                     color: with_alpha(color, REACTION_ALPHA),
@@ -2253,7 +2264,7 @@ pub fn compute(id: &str, p: &[f64], color: Color32, ctx: &Ctx) -> Output {
                     width: REACTION_BAND,
                     from_idx: Some(hs.first[s.1]),
                     to_idx: Some(hs.last[s.2]),
-                    label_under: buy,
+                    band_min: if confirmed { REACTION_MIN_DONE } else { REACTION_MIN_RUNNING },
                 });
             }
             if !hs.exact {
@@ -2307,7 +2318,7 @@ pub fn compute(id: &str, p: &[f64], color: Color32, ctx: &Ctx) -> Output {
                     // that a weekend does not eat it; a fresh one runs on past the last bar
                     let life = if grade == 2 { premindi::IVL_EXTREME_LIFE } else { premindi::IVL_HIGH_LIFE };
                     let to_idx = Some(at[k] + (life / ctx.step_secs.max(1)).max(1) as usize);
-                    o.levels.push(Level { price: m[k].c, color: if grade == 2 { text_col() } else { with_alpha(muted(), 200) }, label: String::new(), dashed: false, width: if grade == 2 { 1.2 } else { 0.7 }, from_idx: Some(at[k]), to_idx, label_under: false });
+                    o.levels.push(Level { price: m[k].c, color: if grade == 2 { text_col() } else { with_alpha(muted(), 200) }, label: String::new(), dashed: false, width: if grade == 2 { 1.2 } else { 0.7 }, from_idx: Some(at[k]), to_idx, band_min: 0.0 });
                 }
                 o.note = Some(if step > 60 { format!("from {}-minute volume here (1-minute on a chart of 1 to 30 minutes); thresholds are an estimate", step / 60) } else { "thresholds are an estimate of the original's".to_string() });
             }
@@ -2411,7 +2422,7 @@ pub fn compute(id: &str, p: &[f64], color: Color32, ctx: &Ctx) -> Output {
                 let mut ray = |k: usize, color: Color32| {
                     let price = cl.price(k);
                     let end = (i + 1..n).find(|j| b[*j].l <= price && b[*j].h >= price);
-                    o.levels.push(Level { price, color, label: "UA".into(), dashed: true, width: 1.0, from_idx: Some(i), to_idx: Some(end.unwrap_or(n - 1)), label_under: false });
+                    o.levels.push(Level { price, color, label: "UA".into(), dashed: true, width: 1.0, from_idx: Some(i), to_idx: Some(end.unwrap_or(n - 1)), band_min: 0.0 });
                 };
                 if cl.ask[lo_k] > 0.0 && cl.bid[lo_k] > bid_f {
                     ray(lo_k, buy_col());
@@ -2605,7 +2616,7 @@ pub fn compute(id: &str, p: &[f64], color: Color32, ctx: &Ctx) -> Output {
                     }
                     let r = h - l;
                     let mut level = |price: f64, color: Color32, label: String, dashed: bool| {
-                        o.levels.push(Level { price, color, label, dashed, width: if dashed { 1.0 } else { 1.5 }, from_idx: Some(first), to_idx: Some(last), label_under: false });
+                        o.levels.push(Level { price, color, label, dashed, width: if dashed { 1.0 } else { 1.5 }, from_idx: Some(first), to_idx: Some(last), band_min: 0.0 });
                     };
                     level(h, sell_col(), "IBH".into(), false);
                     level(l, buy_col(), "IBL".into(), false);
@@ -2625,7 +2636,7 @@ pub fn compute(id: &str, p: &[f64], color: Color32, ctx: &Ctx) -> Output {
                 if k >= 3 + pi(0) {
                     break;
                 }
-                o.levels.push(Level { price: *price, color: *col, label: label.clone(), dashed: k >= 3, width: if k < 3 { 2.0 } else { 1.0 }, from_idx: None, to_idx: None, label_under: false });
+                o.levels.push(Level { price: *price, color: *col, label: label.clone(), dashed: k >= 3, width: if k < 3 { 2.0 } else { 1.0 }, from_idx: None, to_idx: None, band_min: 0.0 });
             }
             if ctx.gamma_levels.is_empty() {
                 o.note = Some("Load an options chain (Options panel) to see gamma levels".into());

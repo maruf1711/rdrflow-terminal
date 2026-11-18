@@ -133,19 +133,39 @@ How the rebuild draws them (`src/indicators.rs`, category "Premium indicators"):
 * **Previous Period Extremes** (`dayext`): unchanged, lines 1.4 px (`thicknessDayExtremum`).
 * **Global Extreme** (`globalext`): "Q-EXT H" / "Q-EXT L" line from the bar of the extreme for 23
   hourly bars; the newest of each side may stay to the right edge (switch).
-* **Level Reaction** (`reaction`): a translucent band 7 px thick (fill opacity 150 of 255, with
-  1 px edges in the full colour - both by eye, changed 2026-11-18 from opacity 105 without edges
-  so that the band reads over the 2.5 px gold line of a top-rated volume level; the original's
-  painter was not decompiled) over the level for the length of
-  the day that reacted, in the buy / sell colour, violet while the day is not over; over a volume
-  level the rating it had after that day stands by the band, away from the candles: under the
-  band of a day that bounced up, over the band of a day that turned down (the placement is read
-  from the chart description below, not from decompiled code). Over liquidity levels, volume
-  levels and (switch) day extremes. Changed 2026-11-17 from a triangle at the touching bar, which
-  read as a pin bar: the original's help text calls them "coloured markers over the levels", and
-  on its chart (EURUSD H1, 30 Oct - 17 Nov 2026) they are bands over the day's stretch of the
-  level - green with 1, 2, 3 under the days that bounced up from the volume level near 1.1143,
-  red with 6 over the day that turned down from the one near 1.1250.
+* **Level Reaction** (`reaction`): decompiled 2026-11-18 (drawing only; which day reacts is still
+  our reconstruction, see "Rebuild formulas"). In the original a reaction is not a separate
+  object: each day's stretch of a level (`LevelUIModel(levelId, startDate, endDate, price,
+  touchCount, isMax, highlightType, hasLastDayTouch, touchIndicator, isFirstSegment)`, class
+  `com.uniqlab.chart.api.model.r`) carries a `highlightType` RESISTANCE / SUPPORT (enum `r$a`),
+  made in `com.uniqlab.chart.b.b.f.a(Integer, String)` from the server's `levelReactionType`
+  (1 / 0 / none) and the level's side.
+  * Mapper `com.uniqlab.chart.a.j.a(List, b.d, float)` turns it into the "touch area" of a
+    `LevelLine(..., touchAreaColorArgb, touchAreaThickness, touchAreaStatic, labelText,
+    touchCount, levelType, ...)` (class `com.uniqlab.chart.a.b.g`): colour = `colorTouchNow` when
+    `hasLastDayTouch`, else `colorTouchResistance` / `colorTouchSupport` by `highlightType`;
+    thickness = 10.0 x scale; `touchAreaStatic` = not `hasLastDayTouch`. For a day extreme the
+    finished colour is the fixed grey 0x9CBBBBBB.
+  * Style defaults (`com.uniqlab.chart.b.d.c` static init, same three values in
+    `ChartStyleSettings$a`): `colorTouchResistance` 0x9CFF9193, `colorTouchSupport` 0x9C91FFAE,
+    `colorTouchNow` 0x9CF691FF - all with alpha 0x9C = 156 of 255. (0x9CF691FF is the value once
+    wrongly linked to the ATR band.)
+  * Painter `com.uniqlab.chart.a.b.h.a(b.a, b.b, b.b, b.g)`: after the level line, a filled
+    rectangle from the stretch's start to its end, centred on the level, half-height =
+    max(touchAreaThickness x zoomFactor / 2, (static ? 4.0 : 2.5) x scale), where zoomFactor is
+    `com.uniqlab.chart.a.r.d(zoom)`, an interpolation between 1.0 and 0.3. When `touchCount` > 0
+    and the level is not a day extreme, LEVEL_RESISTANCE or LEVEL_SUPPORT (so: volume levels and
+    prolonged ones), the count is written at the middle of the stretch at y = level - half-height
+    - 2 x scale, i.e. always over the band; `h.a(List, int, float)` only blanks one of two
+    numbers that would overlap.
+  * Ours: band 10 px (floors 8 px finished / 5 px running), fill opacity 156, number over the
+    band, grey for finished day-extreme reactions. Kept different on purpose: our buy / sell /
+    violet brand colours instead of the original's green / red / violet, and the number in the
+    band's colour (the original uses its common label colour, `h.q`, value not read). Estimate:
+    how the original's zoom maps to our bar width (full thickness from the default 9 px bar up).
+    History: 2026-11-17 a 7 px band replaced a triangle at the touching bar; 2026-11-18 by-eye
+    opacity 150 with 1 px edges and the number under bounce-up days were replaced by the
+    decompiled values above.
 * **IVL** (`ivl`): thin lines to the right edge; white = extreme, grey = high. Uses the chart's
   1-minute bars, or the finer exchange bars that came with the chart (1-minute under 1-30 minute
   charts, 5-minute under 1-hour and 4-hour ones with the free feed).

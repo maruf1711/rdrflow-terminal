@@ -29,7 +29,13 @@ Screenshot switches (passed through to the app; `--fresh` is always added):
 `--demo`, `--tradedemo`, `--symbol <s>`, `--tf <tf>`, `--dock <panel>`, `--chart <kind>`,
 `--layers a,b`, `--light`, `--about`.
 
+Also `--barw <px>` (bar width; 3-4 zooms out to about two weeks of 1-hour bars) and `--premium`.
+
 Example: `dev.ps1 shot shots\gex.png --demo --dock options --light`
+
+Put a comma list in quotes (`--layers "vollevels,reaction"`): PowerShell otherwise splits it and
+the layers silently do not load. `shot` waits for the app to exit and fails (exit 5) if no file
+was written.
 
 After `shot`, Read the png to look at the result before reporting on it.
 

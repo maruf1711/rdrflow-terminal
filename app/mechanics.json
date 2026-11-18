@@ -508,6 +508,13 @@
       "source": "help text chart_help_reaction_text + level day states; no saved reaction records to compare"
     },
     {
+      "name": "level reaction band",
+      "group": "levels",
+      "value": "band 7 px thick, fill opacity 150 of 255, 1 px edges in the full colour",
+      "estimated": true,
+      "source": "by eye (2026-11-18), so the band reads over a thick level line; the original's painter was not decompiled"
+    },
+    {
       "name": "IVL price",
       "group": "ivl",
       "value": "close of the marked minute",

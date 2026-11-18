@@ -18,10 +18,11 @@ from the original first. Work in this order and do not skip ahead.
 
 ## 2. Get the evidence
 
-**Drawing code: decompile.** Use the `craft-anything` java tools on the jar:
-`java_class_users_find` to locate the code, then `java_method_show` to read it. Obfuscated field
-names can be recovered from the data-class `toString` strings in the extracted class files
-(`core_archive_extract`, then `grep -a`). Known entry points are listed in `app/MECHANICS.md`.
+**Drawing code: decompiled evidence.** What was already read from the jar (painters, style
+presets, entry points) is recorded in `app/MECHANICS.md`; check there first. The `craft-anything`
+decompiling tools used for that are no longer attached to sessions (retired 2026-11-18), so a
+drawing detail that the sheet does not cover cannot be decompiled from here: treat it as an
+estimate under the rule below.
 
 **Calculated values: fit from saved data.** The saved example charts and the chart cache are
 described in `app/PREMINDI_RULES_FROM_DATA.md`. Fit the rule against them and state how well it

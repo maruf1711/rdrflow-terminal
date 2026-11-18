@@ -133,7 +133,10 @@ How the rebuild draws them (`src/indicators.rs`, category "Premium indicators"):
 * **Previous Period Extremes** (`dayext`): unchanged, lines 1.4 px (`thicknessDayExtremum`).
 * **Global Extreme** (`globalext`): "Q-EXT H" / "Q-EXT L" line from the bar of the extreme for 23
   hourly bars; the newest of each side may stay to the right edge (switch).
-* **Level Reaction** (`reaction`): a translucent band 7 px thick over the level for the length of
+* **Level Reaction** (`reaction`): a translucent band 7 px thick (fill opacity 150 of 255, with
+  1 px edges in the full colour - both by eye, changed 2026-11-18 from opacity 105 without edges
+  so that the band reads over the 2.5 px gold line of a top-rated volume level; the original's
+  painter was not decompiled) over the level for the length of
   the day that reacted, in the buy / sell colour, violet while the day is not over; over a volume
   level the rating it had after that day stands by the band, away from the candles: under the
   band of a day that bounced up, over the band of a day that turned down (the placement is read

@@ -797,6 +797,14 @@ impl App {
                 } else {
                     mainp.line_segment([pos2(x0, y), pos2(x1, y)], st);
                 }
+                if lv.to_idx.is_some() && lv.width >= crate::indicators::REACTION_BAND {
+                    // a band keeps thin edges in its full colour, so that it still reads when a
+                    // thick level line of a close colour lies under it (our choice, by eye)
+                    let edge = Stroke::new(1.0, crate::indicators::without_alpha(lv.color));
+                    for dy in [-lv.width / 2.0, lv.width / 2.0] {
+                        mainp.line_segment([pos2(x0, y + dy), pos2(x1, y + dy)], edge);
+                    }
+                }
                 if lv.to_idx.is_some() && lv.width >= crate::indicators::REACTION_BAND && !lv.label.is_empty() {
                     // a band (a level reaction) carries its number at its middle, on the side away
                     // from the candles, in the full colour of the band

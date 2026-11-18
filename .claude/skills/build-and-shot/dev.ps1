@@ -57,8 +57,18 @@ switch ($Action) {
         & cargo build --release --bin rdrflow-terminal --target-dir $preview
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         New-Item -ItemType Directory -Force -Path (Split-Path -Parent $png) | Out-Null
-        & "$app\$preview\release\rdrflow-terminal.exe" --fresh @Rest --screenshot $png
-        if ($LASTEXITCODE -eq 0) { Write-Host "Screenshot saved: $png" }
+        # The app is a windowed program: "&" would return before it has drawn anything, so wait
+        # for it and judge by the file, not by the exit code.
+        $before = if (Test-Path $png) { (Get-Item $png).LastWriteTimeUtc } else { [datetime]::MinValue }
+        $shotArgs = @('--fresh') + $Rest + @('--screenshot', $png) | ForEach-Object { if ($_ -match '\s') { "`"$_`"" } else { $_ } }
+        $p = Start-Process -FilePath "$app\$preview\release\rdrflow-terminal.exe" -ArgumentList $shotArgs -WorkingDirectory $app -PassThru
+        if (-not $p.WaitForExit(90000)) { $p.Kill(); Write-Host 'The app did not finish within 90 s; stopped it.'; exit 4 }
+        if ((Test-Path $png) -and (Get-Item $png).LastWriteTimeUtc -gt $before) {
+            Write-Host "Screenshot saved: $png"
+            exit 0
+        }
+        Write-Host "No screenshot was written to $png (app exit code $($p.ExitCode))."
+        exit 5
     }
 }
 exit $LASTEXITCODE

@@ -1,4 +1,4 @@
-﻿#![allow(dead_code)]
+#![allow(dead_code)]
 //! Indicator library. Each indicator turns the CFD bars (plus, where it needs real volume, the
 //! matching futures bars) into lines, histograms, markers, levels or a volume profile.
 
@@ -85,6 +85,9 @@ pub struct Marker {
 /// Thickness of the band a level reaction is drawn with. A level this thick carries its name
 /// over its middle.
 pub const REACTION_BAND: f32 = 7.0;
+/// Opacity of that band's fill (of 255). By eye, not from the original: strong enough to show
+/// over the 2.5 px gold line of a top-rated volume level, with the candles still seen through.
+pub const REACTION_ALPHA: u8 = 150;
 
 #[derive(Clone)]
 pub struct Level {
@@ -2244,7 +2247,7 @@ pub fn compute(id: &str, p: &[f64], color: Color32, ctx: &Ctx) -> Output {
                 let color = if !confirmed { ser(2) } else if buy { buy_col() } else { sell_col() };
                 o.levels.push(Level {
                     price: price - now,
-                    color: with_alpha(color, 105),
+                    color: with_alpha(color, REACTION_ALPHA),
                     label,
                     dashed: false,
                     width: REACTION_BAND,

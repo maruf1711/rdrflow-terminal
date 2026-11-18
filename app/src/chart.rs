@@ -47,6 +47,42 @@ fn nice_ticks(lo: f64, hi: f64, target: usize) -> Vec<f64> {
     out
 }
 
+/// Height of a pin bar's triangle for a number of bars on screen, before the desktop scale: the
+/// original's table (11 up to 20 bars, 1 from 1260 on), read between its points.
+fn pin_size(bars: f32) -> f32 {
+    const T: [(f32, f32); 10] = [(20.0, 11.0), (30.0, 6.0), (50.0, 5.0), (75.0, 5.0), (110.0, 4.0), (180.0, 3.0), (220.0, 2.0), (400.0, 1.7), (700.0, 1.4), (1260.0, 1.0)];
+    if bars <= T[0].0 {
+        return T[0].1;
+    }
+    for w in T.windows(2) {
+        if bars <= w[1].0 {
+            return w[0].1 + (w[1].1 - w[0].1) * (bars - w[0].0) / (w[1].0 - w[0].0);
+        }
+    }
+    T[9].1
+}
+
+/// The original's mark of an accumulation day: a battery with a bolt, centred on `x`, standing
+/// at the foot of the price pane. Drawn on its 29 x 18 grid; the size follows the bar spacing.
+fn battery(p: &egui::Painter, x: f32, pane: Rect, spacing: f32, color: Color32, bolt: Color32) {
+    let base = (10.0 * ind::QUBE_SCALE * (pane.width() / 400.0).clamp(1.0, 1.25) * (spacing / 6.0).clamp(0.15, 1.0)).max(1.5 * ind::QUBE_MIN);
+    let (w, h) = (2.9 * base, 1.8 * base);
+    let (sx, sy) = (w / 29.0, h / 18.0);
+    let (left, top) = (x - w / 2.0, pane.top() + pane.height() * 0.985 - h);
+    let at = |gx: f32, gy: f32| pos2(left + gx * sx, top + gy * sy);
+    let line = Stroke::new((0.5 * sx).max(0.3), color);
+    for r in [Rect::from_min_max(at(0.25, 1.25), at(24.75, 14.75)), Rect::from_min_max(at(25.25, 5.25), at(28.75, 11.75))] {
+        p.rect_filled(r, 0.0, color);
+        p.rect_stroke(r, 0.0, line);
+    }
+    let b = [at(12.503, 10.488), at(6.349, 10.145), at(13.069, 0.343), at(12.72, 6.609), at(18.874, 6.952), at(12.154, 16.754)];
+    // (the original fills the bolt white; here it takes the chart's background, the same thing
+    // on a light chart)
+    p.add(Shape::convex_polygon(vec![b[0], b[1], b[2], b[3]], bolt, Stroke::NONE));
+    p.add(Shape::convex_polygon(vec![b[0], b[3], b[5], b[4]], bolt, Stroke::NONE));
+    p.add(Shape::closed_line(b.to_vec(), Stroke::new(line.width * 0.7, color)));
+}
+
 fn dashed(p: &egui::Painter, a: Pos2, b: Pos2, stroke: Stroke, dash: f32, gap: f32) {
     p.extend(Shape::dashed_line(&[a, b], stroke, dash, gap));
 }
@@ -784,18 +820,40 @@ impl App {
             for l in a.out.lines.iter() {
                 draw_series(&mainp, &geo, l, first, last);
             }
+            // The original's look for its levels and marks (MECHANICS.md, "Original look of levels
+            // and marks"). Its lines thin out as more bars come on screen: full width at 5 bars,
+            // 0.3 of it from 250 on (names: 1.0 down to 0.8).
+            let classic = matches!(a.id, "srlevels" | "vollevels" | "dayext" | "reaction" | "ivl");
+            let end_text = matches!(a.id, "srlevels" | "vollevels");
+            let ramp = ((last.saturating_sub(first) as f32 - 5.0) / 245.0).clamp(0.0, 1.0);
+            let (zoom, text_zoom) = (1.0 - 0.7 * ramp, 1.0 - 0.2 * ramp);
+            let last_x = geo.x(bars.len().saturating_sub(1) as f64) + self.bar_w / 2.0;
             for lv in a.out.levels.iter() {
                 let x0 = lv.from_idx.map(|i| geo.x(i as f64) - self.bar_w / 2.0).unwrap_or(main.left()).max(main.left());
-                let x1 = lv.to_idx.map(|i| geo.x(i as f64) + self.bar_w / 2.0).unwrap_or(main.right()).min(main.right());
+                // (a level with plain-text name ends at the last candle, the name follows it)
+                let open_end = if end_text { last_x } else { main.right() };
+                let x1 = lv.to_idx.map(|i| geo.x(i as f64) + self.bar_w / 2.0).unwrap_or(open_end).min(main.right());
                 let y = geo.y(lv.price);
                 let seen = |y: f32| y >= main.top() && y <= main.bottom();
                 if x1 <= x0 || (lv.steps.len() < 2 && !seen(y)) {
                     continue;
                 }
+                // the width on screen: zoomed, not under the kind's floor, and a line that comes
+                // out thinner than a pixel is drawn one pixel wide and fainter instead
+                let st = if classic {
+                    let floor = match a.id {
+                        "srlevels" => 2.0,
+                        "dayext" => 0.5,
+                        _ => 0.0,
+                    };
+                    let w = (lv.width * zoom).max(floor);
+                    if w < 1.0 { Stroke::new(1.0, lv.color.gamma_multiply(w.clamp(0.5, 1.0))) } else { Stroke::new(w, lv.color) }
+                } else {
+                    Stroke::new(lv.width, lv.color)
+                };
                 if lv.steps.len() > 1 {
                     // a level that steps from day to day: each day's stretch at its own price,
                     // as the original draws a level (the name stays with the newest stretch)
-                    let st = Stroke::new(lv.width, lv.color);
                     let start = |i: usize| (geo.x(i as f64) - self.bar_w / 2.0).clamp(x0, x1);
                     for (j, (i, price)) in lv.steps.iter().enumerate() {
                         let xa = if j == 0 { x0 } else { start(*i) };
@@ -813,9 +871,7 @@ impl App {
                     // A band (a level reaction), drawn as the original's level painter draws its
                     // "touch area": a filled rectangle centred on the level, whose thickness
                     // shrinks as the chart is zoomed out but never under the band's floor, and the
-                    // number over it, 2 px clear, at the middle of the stretch. (How the zoom maps
-                    // to our bar width is ours: full thickness from the default 9 px bar up.)
-                    let zoom = (self.bar_w / 9.0).clamp(0.3, 1.0);
+                    // number over it, 2 px clear, at the middle of the stretch.
                     let half = (lv.width * zoom).max(lv.band_min) / 2.0;
                     mainp.rect_filled(Rect::from_min_max(pos2(x0, y - half), pos2(x1, y + half)), 0.0, lv.color);
                     if !lv.label.is_empty() && x1 - x0 > 14.0 {
@@ -823,13 +879,41 @@ impl App {
                     }
                     continue;
                 }
-                let st = Stroke::new(lv.width, lv.color);
                 if lv.steps.len() > 1 {
                     // (drawn above, stretch by stretch)
+                } else if lv.dashed && classic {
+                    // the original's dashes: 16 on, 16 off, shortened so that a line holds eight
+                    let period = 32f32.min((x1 - x0) / 8.0).max(2.0);
+                    dashed(&mainp, pos2(x0, y), pos2(x1, y), st, period / 2.0, period / 2.0);
                 } else if lv.dashed {
                     dashed(&mainp, pos2(x0, y), pos2(x1, y), st, 6.0, 4.0);
                 } else {
                     mainp.line_segment([pos2(x0, y), pos2(x1, y)], st);
+                }
+                if end_text {
+                    // The name as the original writes it: plain text after the end of a level that
+                    // reaches the last candle, in the text colour, left out when it would cover
+                    // another one. When that end is beyond the right edge, a square tag at the
+                    // edge instead. A level that has ended carries no name.
+                    if lv.to_idx.is_none() && !lv.label.is_empty() {
+                        let g = mainp.layout_no_wrap(lv.label.clone(), theme::mono(crate::indicators::LEVEL_TEXT * text_zoom), pl.text);
+                        let gap = crate::indicators::LEVEL_TEXT_GAP;
+                        let (r, tag) = if last_x + gap + g.size().x <= main.right() {
+                            (Rect::from_min_size(pos2(last_x + gap, y - g.size().y / 2.0), g.size()), false)
+                        } else {
+                            let side = g.size().x.max(g.size().y) + 6.0;
+                            (Rect::from_min_size(pos2(main.right() - side - 1.0, y - side / 2.0), vec2(side, side)), true)
+                        };
+                        if !label_rects.iter().any(|o: &Rect| o.intersects(r)) {
+                            label_rects.push(r);
+                            if tag {
+                                mainp.rect_filled(r, 0.0, pl.bg);
+                                mainp.rect_stroke(r, 0.0, Stroke::new(1.0, pl.text));
+                            }
+                            mainp.galley(r.center() - g.size() / 2.0, g, pl.text);
+                        }
+                    }
+                    continue;
                 }
                 if lv.to_idx.is_some() && x1 - x0 > 70.0 && !lv.label.is_empty() {
                     // a level that covers one stretch of bars carries its name at the right end
@@ -851,18 +935,39 @@ impl App {
                     mainp.galley(r.min + vec2(4.0, 1.5), g, if lum > 140.0 { Color32::from_rgb(0x0A, 0x0E, 0x13) } else { Color32::WHITE });
                 }
             }
+            for s in a.out.strips.iter() {
+                // (the original's global extreme: 2% under the top of the pane or 2% over its foot)
+                let y = main.top() + main.height() * if s.top { 0.02 } else { 0.98 };
+                let (xa, xb) = (geo.x(s.from_idx as f64).max(main.left()), geo.x(s.to_idx as f64).min(main.right()));
+                if xb > xa {
+                    mainp.line_segment([pos2(xa, y), pos2(xb, y)], Stroke::new(1.6, s.color));
+                }
+            }
+            // the height of a pin's triangle, from the number of bars on screen
+            let pin_h = (pin_size(last.saturating_sub(first) as f32) * ind::PIN_SCALE).max(ind::PIN_MIN).round().max(2.0);
             for m in a.out.markers.iter() {
                 if m.idx < first || m.idx >= last {
                     continue;
                 }
                 let x = geo.x(m.idx as f64);
                 let y = geo.y(m.price);
-                let s = (self.bar_w * 0.45).clamp(3.0, 6.0);
-                let tri = if m.above { vec![pos2(x - s, y - 5.0 - s * 1.4), pos2(x + s, y - 5.0 - s * 1.4), pos2(x, y - 5.0)] } else { vec![pos2(x - s, y + 5.0 + s * 1.4), pos2(x, y + 5.0), pos2(x + s, y + 5.0 + s * 1.4)] };
-                mainp.add(Shape::convex_polygon(tri, m.color, Stroke::NONE));
-                if self.bar_w >= 7.0 {
-                    let ty = if m.above { y - 9.0 - s * 2.4 } else { y + 9.0 + s * 2.4 };
-                    mainp.text(pos2(x, ty), Align2::CENTER_CENTER, &m.text, theme::mono(9.0), m.color);
+                match m.kind {
+                    ind::Mark::Pin => {
+                        // the base on the mark's price, the point away from the candle
+                        let (half, base) = ((pin_h / 2.0).round(), y.round());
+                        let tip = if m.above { base - pin_h } else { base + pin_h };
+                        mainp.add(Shape::convex_polygon(vec![pos2(x.round(), tip), pos2(x.round() - half, base), pos2(x.round() + half, base)], m.color, Stroke::NONE));
+                    }
+                    ind::Mark::Battery => battery(&mainp, x, main, geo.x(1.0) - geo.x(0.0), m.color, pl.bg),
+                    ind::Mark::Tag => {
+                        let s = (self.bar_w * 0.45).clamp(3.0, 6.0);
+                        let tri = if m.above { vec![pos2(x - s, y - 5.0 - s * 1.4), pos2(x + s, y - 5.0 - s * 1.4), pos2(x, y - 5.0)] } else { vec![pos2(x - s, y + 5.0 + s * 1.4), pos2(x, y + 5.0), pos2(x + s, y + 5.0 + s * 1.4)] };
+                        mainp.add(Shape::convex_polygon(tri, m.color, Stroke::NONE));
+                        if self.bar_w >= 7.0 {
+                            let ty = if m.above { y - 9.0 - s * 2.4 } else { y + 9.0 + s * 2.4 };
+                            mainp.text(pos2(x, ty), Align2::CENTER_CENTER, &m.text, theme::mono(9.0), m.color);
+                        }
+                    }
                 }
             }
             for bb in a.out.bubbles.iter() {

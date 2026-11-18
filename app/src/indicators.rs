@@ -80,7 +80,45 @@ pub struct Marker {
     pub above: bool,
     pub color: Color32,
     pub text: String,
+    pub kind: Mark,
 }
+
+/// How a marker is drawn.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Mark {
+    /// A small triangle pointing at the bar, with the text beyond it.
+    Tag,
+    /// A pin bar as the original draws it: a triangle standing on `price` and pointing away
+    /// from the bar, with no text.
+    Pin,
+    /// An accumulation day as the original draws it: a battery with a bolt at the foot of the
+    /// price pane (`price` is not used).
+    Battery,
+}
+
+/// A coloured stretch at a fixed height of the price pane (the original's global extreme): near
+/// its top (`top`) or its foot, over these chart bars.
+#[derive(Clone)]
+pub struct Strip {
+    pub from_idx: usize,
+    pub to_idx: usize,
+    pub top: bool,
+    pub color: Color32,
+}
+
+/// Sizes of the original's desktop chart look (`ChartElementScales` of its desktop build, see
+/// MECHANICS.md, "Original look of levels and marks").
+pub const SR_WIDTH_H1: f32 = 7.0 * 1.4;
+pub const SR_WIDTH: f32 = 1.7 * 1.4;
+pub const VOL_LEVEL_WIDTH: f32 = 0.5 * 1.3;
+pub const VOL_LEVEL_WIDTH_TOP: f32 = 2.5 * 1.3;
+pub const DAY_EXT_WIDTH: f32 = 1.4 * 0.6;
+pub const LEVEL_TEXT: f32 = 16.0 * 1.275;
+pub const LEVEL_TEXT_GAP: f32 = 2.0 * 2.5;
+pub const PIN_SCALE: f32 = 1.5;
+pub const PIN_MIN: f32 = 2.0 * 0.75;
+pub const QUBE_SCALE: f32 = 0.6667;
+pub const QUBE_MIN: f32 = 2.0;
 
 /// The band a level reaction is drawn with, as the original's level mapper and painter set it
 /// (see MECHANICS.md, "Level Reaction"): 10 units thick at normal zoom, never thinner than 8
@@ -145,6 +183,8 @@ pub struct Output {
     pub day_profiles: Vec<DayProfile>,
     /// Per-bar number rows for a table pane (cluster statistic).
     pub table: Vec<TableRow>,
+    /// Stretches at the top or the foot of the price pane.
+    pub strips: Vec<Strip>,
 }
 
 /// A profile of one session in CFD prices: row k covers `lo + k*step ..`.
@@ -300,7 +340,7 @@ pub const DEFS: &[Def] = &[
     Def { id: "atrbands", name: "ATR Range (daily, 1.0x / 1.5x)", cat: Category::Premium, pane: Pane::Overlay, futures: false, params: &[("Sessions", 5.0), ("Opacity", 1.0), ("Inner 0.5x lines", 0.0)] },
     Def { id: "pinbars", name: "Pin Bars", cat: Category::Premium, pane: Pane::Overlay, futures: false, params: &[("ATR hours", 69.0), ("Long wick, x ATR", 0.95), ("Short wick, x ATR", 0.45)] },
     Def { id: "dayext", name: "Previous Period Extremes", cat: Category::Premium, pane: Pane::Overlay, futures: false, params: &[("Period", 0.0), ("Open and close", 0.0), ("False breakout marks", 1.0)] },
-    Def { id: "globalext", name: "Global Extreme (futures quarter)", cat: Category::Premium, pane: Pane::Overlay, futures: false, params: &[("Bars it stays marked", 23.0), ("Keep the last one", 1.0)] },
+    Def { id: "globalext", name: "Global Extreme (futures quarter)", cat: Category::Premium, pane: Pane::Overlay, futures: false, params: &[("Bars it stays marked", 23.0)] },
     Def { id: "srlevels", name: "Liquidity Levels (support / resistance)", cat: Category::Premium, pane: Pane::Overlay, futures: false, params: &[("Clear bars each side", 100.0), ("Days kept after a break", 14.0), ("Levels of the past", 1.0)] },
     Def { id: "vollevels", name: "Volume Levels", cat: Category::Premium, pane: Pane::Overlay, futures: true, params: &[("Months alive", 6.0), ("Made by", 0.0)] },
     Def { id: "reaction", name: "Level Reaction", cat: Category::Premium, pane: Pane::Overlay, futures: true, params: &[("Liquidity levels", 1.0), ("Volume levels", 1.0), ("Day extremes", 0.0)] },
@@ -468,7 +508,6 @@ pub fn choices(id: &str, param: &str) -> Option<&'static [&'static str]> {
         ("dayext", "Open and close") => SWITCH,
         ("dayext", "False breakout marks") => SWITCH,
         ("atrbands", "Inner 0.5x lines") => SWITCH,
-        ("globalext", "Keep the last one") => SWITCH,
         ("srlevels", "Levels of the past") => SWITCH,
         ("vollevels", "Made by") => &["Top two volumes of 20 sessions", "Every very high volume mark"],
         ("reaction", _) => SWITCH,
@@ -1911,10 +1950,10 @@ pub fn compute(id: &str, p: &[f64], color: Color32, ctx: &Ctx) -> Output {
                 let prev_hi = highest(&hi, lb, i - 1);
                 let prev_lo = lowest(&lo, lb, i - 1);
                 if b[i].h > prev_hi && d[i] < 0.0 && b[i].c < b[i].o {
-                    o.markers.push(Marker { idx: i, price: b[i].h, above: true, color: sell_col(), text: "DIV".into() });
+                    o.markers.push(Marker { idx: i, price: b[i].h, above: true, color: sell_col(), text: "DIV".into(), kind: Mark::Tag });
                 }
                 if b[i].l < prev_lo && d[i] > 0.0 && b[i].c > b[i].o {
-                    o.markers.push(Marker { idx: i, price: b[i].l, above: false, color: buy_col(), text: "DIV".into() });
+                    o.markers.push(Marker { idx: i, price: b[i].l, above: false, color: buy_col(), text: "DIV".into(), kind: Mark::Tag });
                 }
             }
         }
@@ -1926,7 +1965,7 @@ pub fn compute(id: &str, p: &[f64], color: Color32, ctx: &Ctx) -> Output {
             for i in 20..n {
                 if v[i] > av[i] * pf(0) && tr[i] < ar[i] * pf(1) {
                     let above = b[i].c < b[i].o;
-                    o.markers.push(Marker { idx: i, price: if above { b[i].h } else { b[i].l }, above, color: gold(), text: "ABS".into() });
+                    o.markers.push(Marker { idx: i, price: if above { b[i].h } else { b[i].l }, above, color: gold(), text: "ABS".into(), kind: Mark::Tag });
                 }
             }
         }
@@ -2001,12 +2040,13 @@ pub fn compute(id: &str, p: &[f64], color: Color32, ctx: &Ctx) -> Output {
                 let hb = hs.bars[k];
                 let Some(pin) = premindi::pin(&hb, a[k], pf(1), pf(2)) else { continue };
                 let off = (hb.h - hb.l) * PIN_OFFSET;
-                let text = |lvl: u8| if lvl < 2 { "PIN" } else if pin.candle { "C-PIN" } else { "PIN L" };
+                // (drawn as the original draws a pin: one neutral colour, no text; it has no
+                // separate look for a long or a candle pin)
                 if pin.lower > 0 {
-                    o.markers.push(Marker { idx: hs.extreme(b, k, false), price: hb.l - off, above: false, color: buy_col(), text: text(pin.lower).into() });
+                    o.markers.push(Marker { idx: hs.extreme(b, k, false), price: hb.l - off, above: false, color: text_col(), text: String::new(), kind: Mark::Pin });
                 }
                 if pin.upper > 0 {
-                    o.markers.push(Marker { idx: hs.extreme(b, k, true), price: hb.h + off, above: true, color: sell_col(), text: text(pin.upper).into() });
+                    o.markers.push(Marker { idx: hs.extreme(b, k, true), price: hb.h + off, above: true, color: text_col(), text: String::new(), kind: Mark::Pin });
                 }
             }
             if !hs.exact {
@@ -2071,13 +2111,15 @@ pub fn compute(id: &str, p: &[f64], color: Color32, ctx: &Ctx) -> Output {
         }
         "accrual" => {
             // Accumulation day: the session's hourly bodies add up to several times the band its
-            // closes stayed in. Marked on the session's last bar, once the session is over.
+            // closes stayed in. Marked on the session's last bar, once the session is over: a
+            // battery at the foot of the chart, as in the original (the stronger grade in the
+            // text colour).
             let hs = Hours::of(ctx);
             if hs.exact {
                 let sess = premindi::sessions(&hs.bars);
                 for (k, grade) in premindi::accumulation(&hs.bars, &sess) {
                     let i = hs.last[k];
-                    o.markers.push(Marker { idx: i, price: hs.bars[k].h, above: true, color: if grade == 2 { text_col() } else { gold() }, text: if grade == 2 { "ACC+" } else { "ACC" }.into() });
+                    o.markers.push(Marker { idx: i, price: hs.bars[k].h, above: true, color: if grade == 2 { text_col() } else { gold() }, text: String::new(), kind: Mark::Battery });
                 }
             } else {
                 o.note = Some("needs a chart of 1 hour or finer".into());
@@ -2094,9 +2136,10 @@ pub fn compute(id: &str, p: &[f64], color: Color32, ctx: &Ctx) -> Output {
                 // the period's own open, high and low, across the period itself
                 for d in ds.iter() {
                     let (_, first, last, op, h, l, _) = *d;
-                    for (price, color, name) in [(h, sell_col(), "H"), (l, buy_col(), "L"), (op, muted(), "O")] {
+                    for (price, name) in [(h, ""), (l, ""), (op, "O")] {
                         if name != "O" || with_oc {
-                            o.levels.push(Level { price, color, label: format!("{}{}", tag, name), dashed: true, width: 1.2, from_idx: Some(first), to_idx: Some(last), band_min: 0.0, steps: Vec::new() });
+                            let label = if name.is_empty() { String::new() } else { format!("{}{}", tag, name) };
+                            o.levels.push(Level { price, color: muted(), label, dashed: true, width: if name.is_empty() { DAY_EXT_WIDTH } else { 1.0 }, from_idx: Some(first), to_idx: Some(last), band_min: 0.0, steps: Vec::new() });
                         }
                     }
                 }
@@ -2105,21 +2148,23 @@ pub fn compute(id: &str, p: &[f64], color: Color32, ctx: &Ctx) -> Output {
                 let (_, _, _, op, h, l, cl) = w[0];
                 let cur = w[1];
                 let mut level = |price: f64, color: Color32, name: &str, width: f32| {
-                    o.levels.push(Level { price, color, label: format!("{}{}", tag, name), dashed: true, width, from_idx: Some(cur.1), to_idx: Some(cur.2), band_min: 0.0, steps: Vec::new() });
+                    let label = if name.is_empty() { String::new() } else { format!("{}{}", tag, name) };
+                    o.levels.push(Level { price, color, label, dashed: true, width, from_idx: Some(cur.1), to_idx: Some(cur.2), band_min: 0.0, steps: Vec::new() });
                 };
-                // (1.4: the original's thicknessDayExtremum)
-                level(h, sell_col(), "H", 1.4);
-                level(l, buy_col(), "L", 1.4);
+                // (the high and the low as the original draws a day extreme: one neutral colour,
+                // thin long dashes, no name)
+                level(h, muted(), "", DAY_EXT_WIDTH);
+                level(l, muted(), "", DAY_EXT_WIDTH);
                 if with_oc {
                     level(op, muted(), "O", 1.0);
                     level(cl, gold(), "C", 1.0);
                 }
                 if with_fb {
                     if let Some(i) = (cur.1..=cur.2).find(|&i| b[i].h > h && b[i].c < h) {
-                        o.markers.push(Marker { idx: i, price: b[i].h, above: true, color: sell_col(), text: "FB".into() });
+                        o.markers.push(Marker { idx: i, price: b[i].h, above: true, color: sell_col(), text: "FB".into(), kind: Mark::Tag });
                     }
                     if let Some(i) = (cur.1..=cur.2).find(|&i| b[i].l < l && b[i].c > l) {
-                        o.markers.push(Marker { idx: i, price: b[i].l, above: false, color: buy_col(), text: "FB".into() });
+                        o.markers.push(Marker { idx: i, price: b[i].l, above: false, color: buy_col(), text: "FB".into(), kind: Mark::Tag });
                     }
                 }
             }
@@ -2129,21 +2174,10 @@ pub fn compute(id: &str, p: &[f64], color: Color32, ctx: &Ctx) -> Output {
             // and the mark stays for 23 hourly bars.
             let hs = Hours::of(ctx);
             let ev = premindi::global_extremes(&hs.bars, pi(0));
-            let keep = p.get(1).cloned().unwrap_or(1.0) >= 0.5;
-            for (j, (i, top, to)) in ev.iter().cloned().enumerate() {
-                // the newest high and the newest low may stay on the chart as plain lines
-                let newest = keep && !ev[j + 1..].iter().any(|e| e.1 == top);
-                o.levels.push(Level {
-                    price: if top { hs.bars[i].h } else { hs.bars[i].l },
-                    color: if top { sell_col() } else { buy_col() },
-                    label: if top { "Q-EXT H" } else { "Q-EXT L" }.into(),
-                    dashed: false,
-                    width: 2.0,
-                    from_idx: Some(hs.extreme(b, i, top)),
-                    to_idx: if newest { None } else { Some(hs.last[to]) },
-                    band_min: 0.0,
-                    steps: Vec::new(),
-                });
+            // (drawn as the original draws it: not at a price, but as a stretch near the top of
+            // the pane for a high and near its foot for a low, over the marked hours)
+            for (i, top, to) in ev.iter().cloned() {
+                o.strips.push(Strip { from_idx: hs.first[i], to_idx: hs.last[to], top, color: if top { sell_col() } else { buy_col() } });
             }
             if ev.is_empty() {
                 o.note = Some(format!("no new extreme of the quarter in the loaded bars (needs {} hourly bars of history)", premindi::QEXT_MIN_BARS));
@@ -2166,10 +2200,11 @@ pub fn compute(id: &str, p: &[f64], color: Color32, ctx: &Ctx) -> Output {
                 let steps = hs.day_steps(&sess, &shift, lv.price, lv.at, lv.to);
                 o.levels.push(Level {
                     price: steps.last().map(|s| s.1).unwrap_or(lv.price),
-                    color: with_alpha(if lv.resistance { sell_col() } else { buy_col() }, if lv.broken.is_some() { 90 } else { 170 }),
+                    // (a broken level looks the same: the original does not dim it)
+                    color: with_alpha(if lv.resistance { sell_col() } else { buy_col() }, 170),
                     label: if lv.resistance { "R" } else { "S" }.into(),
                     dashed: false,
-                    width: 2.5,
+                    width: if ctx.step_secs == 3600 { SR_WIDTH_H1 } else { SR_WIDTH },
                     from_idx: Some(hs.extreme(b, lv.at, lv.resistance)),
                     to_idx: lv.to.map(|k| hs.last[k]),
                     band_min: 0.0,
@@ -2195,14 +2230,14 @@ pub fn compute(id: &str, p: &[f64], color: Color32, ctx: &Ctx) -> Output {
             // (sessions of the shifted bars: the levels live at the futures price)
             let sess = premindi::sessions(&fb);
             for lv in premindi::vol_levels(&fb, &makers, &sess, life) {
-                let name = if lv.prolonged { "P" } else if lv.top { "V MAX" } else { "V" };
                 let steps = hs.day_steps(&sess, &shift, lv.price, lv.at, lv.to);
                 o.levels.push(Level {
                     price: steps.last().map(|s| s.1).unwrap_or(lv.price),
                     color: if lv.prolonged { with_alpha(gold(), 150) } else { gold() },
-                    label: if lv.touches > 0 { format!("{} {}", name, lv.touches) } else { name.to_string() },
+                    // (the name as in the original: the rating alone, "P" for a prolonged level)
+                    label: if lv.prolonged { "P".to_string() } else if lv.touches > 0 { lv.touches.to_string() } else { String::new() },
                     dashed: false,
-                    width: if lv.top || lv.prolonged { 2.5 } else { 0.8 },
+                    width: if lv.top || lv.prolonged { VOL_LEVEL_WIDTH_TOP } else { VOL_LEVEL_WIDTH },
                     from_idx: Some(hs.first[lv.at]),
                     to_idx: lv.to.map(|k| hs.last[k]),
                     band_min: 0.0,
@@ -2363,11 +2398,11 @@ pub fn compute(id: &str, p: &[f64], color: Color32, ctx: &Ctx) -> Output {
                     let r = dh - dl;
                     if !hit1 && r >= a * ATR_MAIN {
                         hit1 = true;
-                        o.markers.push(Marker { idx: i, price: b[i].h, above: true, color: gold(), text: "1 ATR".into() });
+                        o.markers.push(Marker { idx: i, price: b[i].h, above: true, color: gold(), text: "1 ATR".into(), kind: Mark::Tag });
                     }
                     if !hit15 && r >= a * ATR_OUTER {
                         hit15 = true;
-                        o.markers.push(Marker { idx: i, price: b[i].h, above: true, color: sell_col(), text: "1.5 ATR".into() });
+                        o.markers.push(Marker { idx: i, price: b[i].h, above: true, color: sell_col(), text: "1.5 ATR".into(), kind: Mark::Tag });
                     }
                 }
             }
@@ -2480,10 +2515,10 @@ pub fn compute(id: &str, p: &[f64], color: Color32, ctx: &Ctx) -> Output {
                 let Some(lo_k) = (0..rows).find(|k| cl.total(*k) > 0.0) else { continue };
                 let hi_k = (0..rows).rev().find(|k| cl.total(*k) > 0.0).unwrap_or(lo_k);
                 if side != 2 && lo_k + need <= rows && (lo_k..lo_k + need - 1).all(|k| cl.bid[k + 1] > cl.bid[k]) {
-                    o.markers.push(Marker { idx: i, price: b[i].l, above: false, color: buy_col(), text: "EXH".into() });
+                    o.markers.push(Marker { idx: i, price: b[i].l, above: false, color: buy_col(), text: "EXH".into(), kind: Mark::Tag });
                 }
                 if side != 1 && hi_k + 1 >= need && (hi_k + 1 - need..hi_k).all(|k| cl.ask[k] > cl.ask[k + 1]) {
-                    o.markers.push(Marker { idx: i, price: b[i].h, above: true, color: sell_col(), text: "EXH".into() });
+                    o.markers.push(Marker { idx: i, price: b[i].h, above: true, color: sell_col(), text: "EXH".into(), kind: Mark::Tag });
                 }
             }
         }
@@ -2494,10 +2529,10 @@ pub fn compute(id: &str, p: &[f64], color: Color32, ctx: &Ctx) -> Output {
             for i in 2..n {
                 let (b2, b1, b0) = (&b[i - 2], &b[i - 1], &b[i]);
                 if b2.c > b2.o && b1.c > b1.o && b0.c < b0.o && b0.h >= b1.h && d[i] < 0.0 {
-                    o.markers.push(Marker { idx: i, price: b0.h, above: true, color: sell_col(), text: "DT".into() });
+                    o.markers.push(Marker { idx: i, price: b0.h, above: true, color: sell_col(), text: "DT".into(), kind: Mark::Tag });
                 }
                 if b2.c < b2.o && b1.c < b1.o && b0.c > b0.o && b0.l <= b1.l && d[i] > 0.0 {
-                    o.markers.push(Marker { idx: i, price: b0.l, above: false, color: buy_col(), text: "DT".into() });
+                    o.markers.push(Marker { idx: i, price: b0.l, above: false, color: buy_col(), text: "DT".into(), kind: Mark::Tag });
                 }
             }
         }
@@ -2739,7 +2774,7 @@ mod tests {
                             assert_eq!(l.values.len(), md.cfd.len(), "{} line {} on {} {:?}", d.id, l.name, sym, tf);
                         }
                         // an indicator that draws nothing must at least say why
-                        let empty = o.lines.is_empty() && o.levels.is_empty() && o.markers.is_empty() && o.bubbles.is_empty() && o.profile.is_none() && o.day_profiles.is_empty() && o.table.is_empty();
+                        let empty = o.lines.is_empty() && o.levels.is_empty() && o.markers.is_empty() && o.bubbles.is_empty() && o.profile.is_none() && o.day_profiles.is_empty() && o.table.is_empty() && o.strips.is_empty();
                         // the depth layer is drawn from the live book, and some pattern markers can honestly find nothing
                         let may_be_empty = matches!(d.id, "dom" | "heatmap" | "unfinished" | "exhaustion" | "deltaturn" | "pinbars" | "deltadiv" | "absorption" | "volatility" | "stackedimb" | "srlevels" | "vollevels" | "zigzag" | "accrual" | "reaction");
                         assert!(!empty || o.note.is_some() || may_be_empty, "{} draws nothing on {} {:?}", d.id, sym, tf);

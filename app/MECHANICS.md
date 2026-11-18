@@ -120,19 +120,26 @@ How the rebuild draws them (`src/indicators.rs`, category "Premium indicators"):
 
 * **ATR Range** (`atrbands`): as before (painter, widths and zoom floors from the code), now with
   D of 5 sessions and plain high - low. Setting "Sessions" 5.
-* **Pin Bars** (`pinbars`): triangle under a long lower wick (buy colour) and over a long upper
-  wick (sell colour); "PIN", "PIN L" (long), "C-PIN" (candle pin).
+* **Pin Bars** (`pinbars`): since 2026-11-18 drawn as the original draws them (see "Original
+  look, decompiled 2026-11-18"): a triangle standing on the mark's price and pointing away from
+  the candle, one neutral colour, no text. The long and candle grades still decide whether a pin
+  exists, but are no longer shown.
 * **Spread** (`spreads`, lower pane): body / hourly ATR of each hour with guide lines at 1.0, 1.4
   and 2.85; the stronger the grade the brighter the bar, gold = the "blue" case.
 * **Volume Marks** (`volmarks`, lower pane): hourly exchange volume; grades from dim grey through
   gold to white, violet = extreme.
-* **Accumulation Day** (`accrual`): "ACC" (gold) / "ACC+" over the session's last bar.
-* **Liquidity Levels** (`srlevels`): R / S lines 2.5 px, dimmer once broken.
-* **Volume Levels** (`vollevels`): gold lines with the rating; the top rated one 2.5 px ("V MAX
-  n"), prolonged ones "P".
-* **Previous Period Extremes** (`dayext`): unchanged, lines 1.4 px (`thicknessDayExtremum`).
-* **Global Extreme** (`globalext`): "Q-EXT H" / "Q-EXT L" line from the bar of the extreme for 23
-  hourly bars; the newest of each side may stay to the right edge (switch).
+* **Accumulation Day** (`accrual`): since 2026-11-18 the original's battery with a bolt at the
+  foot of the price pane, under the session's last bar (gold; the stronger grade in the text
+  colour). No text.
+* **Liquidity Levels** (`srlevels`): R / S lines, 9.8 wide on the 1-hour chart and 2.38 on other
+  timeframes before zoom; broken ones look the same; "R" / "S" as plain text after the end.
+* **Volume Levels** (`vollevels`): gold lines 0.65 wide, the top rated and prolonged ones 3.25;
+  the name is the rating alone ("P" for a prolonged level), as plain text after the end.
+* **Previous Period Extremes** (`dayext`): high and low 0.84 wide in one neutral colour, long
+  dashes, no name. Open / close lines, week / month periods and "FB" marks are ours only.
+* **Global Extreme** (`globalext`): since 2026-11-18 a stretch near the top of the pane (a high)
+  or near its foot (a low) over the marked hours; not a price line, no name. The switch "Keep
+  the last one" went with the price line.
 * **Level Reaction** (`reaction`): decompiled 2026-11-18 (drawing only; which day reacts is still
   our reconstruction, see "Rebuild formulas"). In the original a reaction is not a separate
   object: each day's stretch of a level (`LevelUIModel(levelId, startDate, endDate, price,
@@ -161,8 +168,9 @@ How the rebuild draws them (`src/indicators.rs`, category "Premium indicators"):
   * Ours: band 10 px (floors 8 px finished / 5 px running), fill opacity 156, number over the
     band, grey for finished day-extreme reactions. Kept different on purpose: our buy / sell /
     violet brand colours instead of the original's green / red / violet, and the number in the
-    band's colour (the original uses its common label colour, `h.q`, value not read). Estimate:
-    how the original's zoom maps to our bar width (full thickness from the default 9 px bar up).
+    band's colour (the original uses its common label colour, `h.q`, value not read). The zoom
+    is the original's own since 2026-11-18 (`r.d`: 1.0 at 5 bars on screen, 0.3 from 250 on);
+    before that it was an estimate from our bar width.
     History: 2026-11-17 a 7 px band replaced a triangle at the touching bar; 2026-11-18 by-eye
     opacity 150 with 1 px edges and the number under bounce-up days were replaced by the
     decompiled values above.
@@ -215,6 +223,144 @@ How the rebuild draws them (`src/indicators.rs`, category "Premium indicators"):
   `globalext` is opened with the new default settings (its old numbers meant something else).
 * **Volatility alerts** (`volatility`): unchanged - first bar where the day's range reaches 1.0
   and 1.5 of a 14-day true-range ATR (*estimated*, not refitted).
+
+## Original look, decompiled 2026-11-18
+
+A comparison of the original's drawing code with ours, made on 2026-11-18. Class names are under
+`com.uniqlab.chart.` unless written in full. **Checked** = read in the bytecode by the session
+that changed the code; **audit** = read by a helper pass and not re-read (treat as a strong lead,
+re-read before building on it). The owner chose which rows to follow; "ours" says what the
+rebuild does now.
+
+### What is drawn at all
+
+* `IndicatorType` (`api.model.n`, audit) holds only: ATR, CHART_SPREADS, CHART_VOLUME,
+  CHART_VOLUME_MARKS, DAY_EXTREMUM, GLOBAL_EXTREMUM, LEVELS_PROLONGATION / RESISTANCE / SUPPORT /
+  VOLUME, LEVEL_REACTION, MINUTE_MARKS, PINBARS, QUBES.
+* ELEVATED_VOLATILITY_1_0_ATR, EXTREME_VOLATILITY_1_5_ATR, FALSE_BREAKOUT_PREV_DAY,
+  TREND_BY_MAX_VOLUME, TREND_BY_TOP_RATED_VOLUME, DYNAMIC_LEVEL_REACTION (with `_LONG` /
+  `_SHORT`) are checklist keys of its paper trades (`api.model.v`); CANDLE_REVERSAL, PIN_BAR,
+  VOLATILITY_1_ATR, VOLATILITY_1_5_ATR are paper-order entry conditions (`api.model.x`). None is
+  drawn on the chart (audit). So our "1 ATR" / "1.5 ATR" and "FB" marks are ours only.
+* The client computes nothing for the indicators: it colours and sizes by the server's values.
+* Draw order (`a.q`, audit): global-extreme strip, ATR band, levels, the person's drawings,
+  candles, pin bars, qubes, top overlay. **Ours: levels are still drawn over the candles** (not
+  chosen for change on 2026-11-18).
+
+### Desktop sizes (checked)
+
+`com.uniqlab.desktop.a.<clinit>` builds `ChartElementScales(qube 0.667, qubeMin 2.0,
+supResThickness 1.4, levelThickness 1.3, drawingStroke 2.0, atrThickness 1.25,
+atrOuterMinCandles 1260, pinBar 1.5, pinBarMin 0.75, levelLabelText 1.275, levelLabelGap 2.5)`;
+`desktop.a.b()` puts it into `FullChartLook(textScale 1.25, elementScales, desktopStyle)` unless
+the static flag `desktop.O.a` is set, and that flag has no initialiser (false). So the desktop
+program uses these multipliers. Ours applies them to level widths, level names, pins and the
+battery; whether `textScale` also multiplies the level names was not read.
+
+Zoom curves (`a.r`, checked): `r.d(bars)` runs from 1.0 at 5 bars on screen to 0.3 at 250 (line
+widths, touch area), `r.c(bars)` from 1.0 to 0.8 (level names).
+
+### Level lines (painter `a.b.h`, mapper `a.j`; audit unless marked)
+
+| Aspect | Original | Ours now |
+|---|---|---|
+| Width on screen | max(thickness x `r.d` x type scale, floor), at least 1 px; under 1 px it is drawn 1 px wide with alpha x clamp(width, 0.5, 1) (`b.d.l`, thinLineCompensation) | the same, for `srlevels`, `vollevels`, `dayext`, `reaction`, `ivl` |
+| Type scale | supResThickness for support / resistance, 1 for a day extreme, levelThickness for the rest | the same |
+| Liquidity level | `thicknessSupportResistanceH1` 7.0 on the 1-hour chart, `...Default` 1.7 elsewhere; floor 2 px; solid; one colour for both sides (light 0xFFC9DCFE; dark 0x995B7FBF on H1, 0xFF7C9CD6 else); "R" / "S", swapped on symbols other than EURUSD, GBPUSD, AUDUSD, NZDUSD; when `isMax`: colour 0xEB2D6CE2 and thickness + 2 | 7.0 x 1.4 on 1 hour, 1.7 x 1.4 elsewhere, floor 2; brand colours by side, alpha 170; no `isMax` look |
+| Broken liquidity level | not dimmed or cut; the state only removes the touch count and the highlight | not dimmed (was alpha 90) |
+| Volume level | `thicknessLevelVolume` 0.5, colour light 0x99121212 / dark 0xFF4A5059; name = the rating alone | 0.5 x 1.3, gold; the rating alone |
+| Top rated volume level | `thicknessLevelVolumeMax` 2.5, colour 0xEB2D6CE2, solid | 2.5 x 1.3, gold |
+| Prolonged level | `thicknessProlongation` 2.5, colour light 0xFFA09999 / dark 0xFF6E747C; name "P" | 2.5 x 1.3, gold alpha 150; "P" |
+| Day extreme | `thicknessDayExtremum` 1.4 x 0.6 = 0.84, floor 0.5; DASHED; colour light 0xB3000000 / dark 0xFF767D87, the same for high and low; no name | 0.84, floor 0.5, long dashes, the muted colour, no name |
+| Dashes | DASHED [16, 16], DOTTED [4, 8] (`b.d.c.<clinit>`), shortened so a stretch holds at least 8 periods | 16 / 16 with the same shortening for the indicators above; 6 / 4 elsewhere |
+| Name | plain text right of the line's end, gap 2 x levelLabelGap, centred on the line, size 16 x `r.c` x levelLabelText, the theme's text colour, no box; only for a level whose last stretch reaches the last candle; overlapping names are dropped (`h.a(List,int,float)`) | the same for `srlevels` and `vollevels` (mono font) |
+| Edge tag | only when the level runs past the visible right edge: a square at the edge in the theme's fill and stroke with the text centred (`a.h`) | the same (side = text size + 6, our choice) |
+| Extent | from the stretch's start to its end time; never a ray; the end is extrapolated past the last candle from the end time, at most 500 bars | a live level ends at the last candle |
+| Daily chart | every stretch except a day extreme collapses to one bar | not done |
+| Selected level | magenta 0xFFFF00FF blend, width + 3 up to 10, animated | not done |
+| Other line types | STOP_LINE, PAPER_LEVEL, PAPER_ORDER, PRICE_ALERT | not done |
+
+### Global extreme (`a.b.e`, `a.b.f`; checked)
+
+A horizontal line at a fixed height of the pane: `0.02 x f` for the top series and `0.98 x f`
+for the bottom one (`f` = the pane's height, inferred), from x(startIndex) to x(endIndex) of each
+`GlobalExtremumSegment`, width `1.6 x g` (`g` = density, inferred), colours
+`colorGlobalExtremumTop` 0xFFF3390B and `...Bottom` 0xFF74D584 (audit), no name. A segment is a
+run of hours whose counter is set (audit). Ours: `Output::strips`, the same heights and width,
+brand colours; a stretch runs from the hour of the extreme for the hours it stays marked.
+
+### Pin bars (painter `a.b.j`, point `a.b.k` = `PinBarPoint(index, topY, bottomY)`; checked)
+
+* A filled triangle with no outline and no text. For `topY`: apex at y - h, base (x - half, y)
+  to (x + half, y), so it stands on the mark and points up, away from the candle; for `bottomY`
+  the mirror. x and y are rounded to pixels; half = rint(h / 2).
+* Height (audit): dp = max(table(bars on screen) x pinBar, minSize x pinBarMin); table `a.r.b`:
+  up to 20 bars 11, 30 -> 6, 50-75 -> 5, 110 -> 4, 180 -> 3, 220 -> 2, 400 -> 1.7, 700 -> 1.4,
+  1260 -> 1, read between the points; minSize 2 (1 on a view narrower than 400 dp); at least
+  2 px.
+* One colour for both sides: the theme's `contentPrimary2` (dark 0xFFE9EBEE; light not resolved),
+  times `ChartLayerAlpha.pinBars` (audit). Only PIN_UP / PIN_DOWN / PIN_DOUBLE exist; there is no
+  long or candle look (audit).
+* Placed on the candle whose time equals the hour's, with that candle's high and low (audit).
+  Ours still uses the bar inside the hour that made the extreme and the hour's range.
+* Ours: this triangle, the table x 1.5 with the 1.5 minimum, the text colour, no text.
+
+### Accumulation day, "qubes" (painter `a.b.l`, point `a.b.m`; checked)
+
+* A battery on a 29 x 18 grid: body rectangle (0.25, 1.25)-(24.75, 14.75) and terminal
+  (25.25, 5.25) sized 3.5 x 6.5, both filled and stroked in the mark's colour; a bolt with the
+  points (12.503, 10.488), (6.349, 10.145), (13.069, 0.343), (12.720, 6.609), (18.874, 6.952),
+  (12.154, 16.754), filled white (as two quads: 1-2-3-4 and 1-4-6-5) and outlined in the mark's
+  colour at 0.7 of the stroke.
+* Colour: `b.d.c.y()` when the point's max flag is set, else `b.d.c.x()`; audit: `colorAccrualMax`
+  0xFF000000 light / 0xFFE9EBEE dark, `colorAccrual` 0xFFFE6163.
+* Position and size (audit): centred on the bar, top = pane height x 0.985 - icon height; width
+  2.9 x base, height 1.8 x base, base = max(10 x qube x clamp(view width / 400, 1, 1.25) x
+  clamp(bar spacing / 6, 0.15, 1), 1.5 x qubeMin); stroke max(0.5 x width / 29, 0.3).
+* Ours: the same shape, place and size; gold, the stronger grade in the text colour; the bolt is
+  filled with the chart's background instead of white.
+
+### Lower strips (audit; **not changed, ours still draws histograms**)
+
+* Three strips in fixed order Volume, V. Marks, Spreads (`a.q`, painters `a.b.d`), each 32 dp
+  (22 on a compact window; setting `bottomPanelHeight`, 0 = auto; at most half the chart /
+  count). No header, ticks, guide lines or hover value.
+* Spread: value 1.0 on a graded hour, nothing on the others (`b.b.p`), scale 0..1.05. Colours:
+  LIGHT_GREY 0xFFD3D3D3, DARK_GREY 0xFFA9A9A9, BLACK 0xFF000000, BLUE 0xFF0000FF; in the dark
+  theme only BLACK changes, to 0xFF35509E (`a.j.a(I)`).
+* Volume marks: value 1.0 on a marked hour, nothing on the others. Colours (`b.b.r.b`, by
+  "contains"): PINK_DARK 0xFFFA9A9B, PINK_LIGHT 0xFFFFD7D7, RED 0xFFFF0000, BLACK 0xFF000000
+  (dark 0xFF35509E), BLUE 0xFF0000FF. The suffixes _1 / _2 change nothing in the drawing.
+* Volume: a staircase, not the volume itself: 1 when volume > 0, 2 for a pink mark, 3 red,
+  4 black, 5 blue, on a fixed 0..5.25 scale; coloured by the candle (up 0xFFBBBBBB, down
+  0xFF000000; dark 0xFFAEB4BD / 0xFF35509E).
+* Bar width: step x (0.97 down to 0.6 as the bars on screen go from 5 to 250).
+* Our panes show the real body / ATR and the real volume with guides, headers and values.
+
+### Candles in the original's own style (painter `a.b.c`; audit; not changed)
+
+* Body width from a step table (`b.d.b.<clinit>`, step dp -> width dp): 1 -> 0.6, 1.2 -> 1.1,
+  1.4 -> 1.3, 1.7 -> 1.6, 2 -> 2, 2.5 -> 2.1, 3 -> 2.1, 3.5 -> 2.4, 4 -> 2.7, 5 -> 3.6, 6 -> 4.3,
+  7 -> 5.3, 8 -> 6.3, 10 -> 7.7, 12 -> 9.7, 14 -> 11.6, 17 -> 14.3, 20 -> 16.8, 24 -> 20.3,
+  28 -> 23.3, 34 -> 28.3, 40 -> 33.3, 48 -> 39.6; the largest step not over the spacing, no
+  interpolation. Under a 2 px body only the high-low line is drawn.
+* Every body has a border (0.3-0.6 dp, at least 1 px); the wick has the border's width.
+* Light: up fill 0xFFFFFFFF with a 0xFF000000 border and wick, down 0xFF000000. Dark: up
+  0xFFE9EBEE (wick 0xFFB9BEC6), down 0xFF3E63DD (wick 0xFF5C7FE6). (The pair 0xFFBBBBBB /
+  0xFF000000 in "Values read from the code" colours the volume bars, not the candles.)
+* Ours: 0.72 of the bar width, no border, brand colours.
+
+### IVL (audit; not changed)
+
+* Extreme (mark contains "BLUE"): `colorBlue` light 0xFF0000FF / dark 0xFF7C9CD6,
+  `thicknessIvlExtreme` 0.7 / 1.5, solid, with an outline (the line's colour at 0.4 alpha,
+  each channel 70% towards white, max(density, 1) px a side). High: `colorGrey` light 0xFF6B6B6B /
+  dark 0xFF767D87, `thicknessIvlHigh` 0.7 / 1.5, no outline.
+* Length: 48 trading hours (blue) or 24 (black) by the clock, stepping over Friday 22:00 -
+  Sunday 23:00 UTC (`b.b.i`). "Last 3 days" keeps marks newer than the last 72 candles on the
+  1-hour chart, 4320 on 1 minute, 3 on other timeframes (`b.c.e`).
+* Ours: no outline, the extreme line 1.2 wide, "last 3 days" = three sessions; only the zoom
+  thinning was added on 2026-11-18.
 
 ## CFD + futures (the person's request)
 
